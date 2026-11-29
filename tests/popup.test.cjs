@@ -1,22 +1,31 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');const vm=require('node:vm');const fs=require('node:fs');
-function popup(fail=false,initial,overviewState){
- const elements=new Map(),saved=initial?{limitLiveSettings:initial}:{},writes=[],downloads=[],blobs=new Map(),events={};let changed;
- const el=id=>{if(!elements.has(id))elements.set(id,{innerHTML:'',textContent:'',dataset:{},style:{setProperty(k,v){this[k]=v}},after(node){this.next=node},focus(){document.activeElement=this},scrollIntoView(){},click(){downloads.push({href:this.href,download:this.download})},remove(){},attrs:{},value:'',hidden:id==='prefs',setAttribute(k,v){this.attrs[k]=v},querySelector:()=>null});return elements.get(id)};
- const document={documentElement:{dataset:{},lang:''},head:{appendChild(){}},body:{appendChild(){}},createElement:tag=>el(tag==='a'?'download-link':'style'),getElementById:el,addEventListener(k,f){this[k]=f},removeEventListener(k,f){if(this[k]===f)delete this[k]}};
- const defaultState={status:'current',updatedAt:Date.now(),usage:{plan:'business',windows:[{kind:'weekly',remaining:73.4,seconds:604800,resetAt:Date.now()+86400000}],additional:[]}};
- const ctx=vm.createContext({Date,Intl,Blob,URL:{createObjectURL:blob=>{const url='blob:test-'+blobs.size;blobs.set(url,blob);return url},revokeObjectURL(){}},navigator:{language:'ru'},document,setTimeout,clearTimeout,setInterval(){},addEventListener:(k,f)=>events[k]=f,chrome:{i18n:{getUILanguage:()=> 'ru'},runtime:{getManifest:()=>({version:'1.8.0'}),sendMessage:async()=>({tabId:1,state:overviewState===undefined?defaultState:overviewState})},tabs:{query:async()=>[{id:1}]},action:{getUserSettings:async()=>({isOnToolbar:true})},storage:{local:{get:async key=>({[key]:saved[key]}),set:async values=>{writes.push(values);if(fail)throw Error('denied');for(const k of Object.keys(values)){const oldValue=saved[k];saved[k]=values[k];changed?.({[k]:{oldValue,newValue:values[k]}},'local')}}},onChanged:{addListener:f=>changed=f}}}});
+function popup(fail=false,initial,overviewState,{clipboardFails=false}={}){
+ const elements=new Map(),saved=initial?{limitLiveSettings:initial}:{},writes=[],downloads=[],blobs=new Map(),events={},tabMessages=[];let changed,clipboardText='';
+ const el=id=>{if(!elements.has(id))elements.set(id,{id,innerHTML:'',textContent:'',dataset:{},style:{setProperty(k,v){this[k]=v}},after(node){this.next=node},focus(){document.activeElement=this},select(){this.selected=true},scrollIntoView(){},click(){downloads.push({href:this.href,download:this.download})},remove(){},attrs:{},value:'',hidden:id==='prefs',disabled:false,min:'',max:'',setAttribute(k,v){this.attrs[k]=v},getAttribute(k){return this.attrs[k]},querySelector:()=>null});return elements.get(id)};
+ const document={activeElement:null,documentElement:{dataset:{},lang:''},head:{appendChild(){}},body:{appendChild(){}},createElement:tag=>el(tag==='a'?'download-link':'style'),getElementById:el,addEventListener(k,f){this[k]=f},removeEventListener(k,f){if(this[k]===f)delete this[k]}};
+ const defaultState={status:'current',updatedAt:Date.now(),usage:{plan:'business',windows:[{kind:'weekly',remaining:73.4,used:26.6,seconds:604800,resetAt:Date.now()+3.5*86400000}],additional:[]}};
+ const clipboard={writeText:async text=>{if(clipboardFails)throw Error('blocked');clipboardText=text;},readText:async()=>{if(clipboardFails)throw Error('blocked');return clipboardText;}};
+ const ctx=vm.createContext({Date,Intl,Blob,URL:{createObjectURL:blob=>{const url='blob:test-'+blobs.size;blobs.set(url,blob);return url},revokeObjectURL(){}},navigator:{language:'ru',clipboard},document,setTimeout,clearTimeout,setInterval(){},addEventListener:(k,f)=>events[k]=f,chrome:{i18n:{getUILanguage:()=> 'ru'},runtime:{getManifest:()=>({version:'1.9.2'}),sendMessage:async()=>({tabId:1,state:overviewState===undefined?defaultState:overviewState})},tabs:{query:async()=>[{id:1}],sendMessage:async(tabId,msg)=>{tabMessages.push({tabId,msg});return {ok:true}}},action:{getUserSettings:async()=>({isOnToolbar:true})},storage:{local:{get:async key=>({[key]:saved[key]}),set:async values=>{writes.push(values);if(fail)throw Error('denied');for(const k of Object.keys(values)){const oldValue=saved[k];saved[k]=values[k];changed?.({[k]:{oldValue,newValue:values[k]}},'local')}},remove:async key=>{const oldValue=saved[key];delete saved[key];changed?.({[key]:{oldValue,newValue:undefined}},'local')}},onChanged:{addListener:f=>changed=f}}}});
  for(const file of ['core.js','ui.js','color-editor.js','popup.js'])vm.runInContext(fs.readFileSync(__dirname+'/../extension/'+file,'utf8'),ctx);
- const settle=async()=>{for(let i=0;i<8;i++)await new Promise(r=>setImmediate(r))};return {elements,saved,settle,writes,document,ctx,downloads,blobs,events};
+ const settle=async()=>{for(let i=0;i<8;i++)await new Promise(r=>setImmediate(r))};return {elements,saved,settle,writes,document,ctx,downloads,blobs,events,tabMessages,getClipboard:()=>clipboardText,setClipboard:v=>{clipboardText=v}};
 }
 test('popup displays real snapshot and exposes one set of mode controls',async()=>{const r=popup();await r.settle();assert.match(r.elements.get('meters').innerHTML,/73\.4%/);assert.doesNotMatch(r.elements.get('prefsHolder').innerHTML,/id="modePanel"/);assert.equal(r.elements.get('pin').hidden,true)});
-test('popup switches from icon-only back to the full panel',async()=>{const r=popup();await r.settle();await r.elements.get('modeIcon').onclick();assert.equal(r.saved.limitLiveSettings.hidden,true);assert.equal(r.elements.get('modeIcon').attrs['aria-pressed'],'true');await r.elements.get('modePanel').onclick();assert.equal(r.saved.limitLiveSettings.hidden,false);assert.equal(r.saved.limitLiveSettings.collapsed,false)});
+test('popup switches from icon-only back to the full panel',async()=>{const r=popup();await r.settle();await r.elements.get('modeIcon').onclick();assert.equal(r.saved.limitLiveSettings.hidden,true);assert.equal(r.elements.get('modeIcon').attrs['aria-checked'],'true');await r.elements.get('modePanel').onclick();assert.equal(r.saved.limitLiveSettings.hidden,false);assert.equal(r.saved.limitLiveSettings.collapsed,false)});
 test('popup settings disclose inline and preserve interval on style reset',async()=>{const r=popup();await r.settle();r.elements.get('settings').onclick();assert.equal(r.elements.get('prefs').hidden,false);await r.elements.get('interval').onchange({target:{value:'60'}});await r.elements.get('restore').onclick();assert.equal(r.saved.limitLiveSettings.interval,60)});
-test('popup reports rejected settings writes without claiming hidden mode was saved',async()=>{const r=popup(true);await r.settle();await r.elements.get('modeIcon').onclick();assert.match(r.elements.get('error').textContent,/Could not save/);assert.equal(r.elements.get('modeIcon').attrs['aria-pressed'],'false')});
+test('popup reports rejected settings writes without claiming hidden mode was saved',async()=>{const r=popup(true);await r.settle();await r.elements.get('modeIcon').onclick();assert.match(r.elements.get('error').textContent,/Could not save/);assert.equal(r.elements.get('modeIcon').attrs['aria-checked'],'false')});
 test('circle size control is available outside collapsed preferences',async()=>{const r=popup();await r.settle();assert.match(r.elements.get('app').innerHTML,/id="diameter"/);assert.match(r.elements.get('prefsHolder').innerHTML,/id="prefs" hidden/);await r.elements.get('diameter').onchange({target:{value:'140'}});assert.equal(r.saved.limitLiveSettings.diameter,140)});
-test('rapid preference changes retain both edits',async()=>{const r=popup();await r.settle();const one=r.elements.get('theme').onchange({target:{value:'dark'}});const two=r.elements.get('modeIcon').onclick();await Promise.all([one,two]);assert.equal(r.saved.limitLiveSettings.theme,'dark');assert.equal(r.saved.limitLiveSettings.hidden,true)});
+test('rapid preference changes retain both edits',async()=>{const r=popup();await r.settle();const one=r.elements.get('theme_dark').onclick();const two=r.elements.get('modeIcon').onclick();await Promise.all([one,two]);assert.equal(r.saved.limitLiveSettings.theme,'dark');assert.equal(r.saved.limitLiveSettings.hidden,true)});
 
-test('manual pixel input accepts values below the previous slider minimum',async()=>{const r=popup();await r.settle();await r.elements.get('diameterNumber').onchange({target:{value:'64'}});assert.equal(r.saved.limitLiveSettings.diameter,64);assert.equal(r.elements.get('diameter').value,'64')});
-test('manual geometry and colors save separately and presets can restore readability',async()=>{const r=popup();await r.settle();await r.elements.get('ringWidth').onchange({target:{value:'5'}});await r.elements.get('hex_percent').onchange({target:{value:'#abc'}});assert.equal(r.saved.limitLiveSettings.colors.percent,'#aabbcc');assert.equal(r.saved.limitLiveSettings.ringWidth,5);await r.elements.get('resetColors').onclick();assert.equal(r.saved.limitLiveSettings.ringWidth,5);assert.equal(r.saved.limitLiveSettings.colors.percent,'#f4f4f4')});
+test('manual pixel input accepts values below the previous slider minimum and beyond slider rail',async()=>{
+  const r=popup();await r.settle();
+  await r.elements.get('diameterNumber').onchange({target:{value:'28'}});
+  assert.equal(r.saved.limitLiveSettings.diameter,28);assert.equal(r.elements.get('diameter').min,'28');assert.equal(r.elements.get('diameter_ext').hidden,false);
+  await r.elements.get('diameterNumber').onchange({target:{value:'210'}});
+  assert.equal(r.saved.limitLiveSettings.diameter,210);assert.equal(r.elements.get('diameter').max,'210');assert.equal(r.elements.get('diameterMax').textContent,'210 px');
+  await r.elements.get('reset_diameter').onclick();
+  assert.equal(r.saved.limitLiveSettings.diameter,50);assert.equal(r.elements.get('diameter').max,'150');assert.equal(r.elements.get('diameter_ext').hidden,true);
+});
+test('manual geometry and colors save separately and presets can restore readability',async()=>{const r=popup();await r.settle();await r.elements.get('ringWidth').onchange({target:{value:'5'}});await r.elements.get('hex_percent').onchange({target:{value:'#abc'}});assert.equal(r.saved.limitLiveSettings.colors.percent,'#aabbcc');assert.equal(r.saved.limitLiveSettings.ringWidth,5);assert.equal(r.elements.get('colorCustomBadge').hidden,false);await r.elements.get('resetColors').onclick();assert.equal(r.saved.limitLiveSettings.ringWidth,5);assert.equal(r.saved.limitLiveSettings.colors.percent,'#f4f4f4');assert.equal(r.elements.get('colorCustomBadge').hidden,true)});
 test('invalid manual HEX cannot be persisted as CSS',async()=>{const r=popup();await r.settle();await r.elements.get('hex_ring').onchange({target:{value:'red;display:none'}});assert.match(r.elements.get('error').textContent,/#RRGGBB/);assert.equal(r.saved.limitLiveSettings,undefined)});
 test('appearance reset returns fifty-pixel geometry without resetting polling',async()=>{const r=popup();await r.settle();await r.elements.get('interval').onchange({target:{value:'95'}});await r.elements.get('diameterNumber').onchange({target:{value:'140'}});await r.elements.get('restore').onclick();assert.equal(r.saved.limitLiveSettings.diameter,50);assert.equal(r.saved.limitLiveSettings.interval,95);assert.equal(r.saved.limitLiveSettings.theme,'dark')});
 
@@ -27,13 +36,17 @@ test('changing the color being edited preserves edits to the previous color',asy
 
 test('rapid slider changes are coalesced into one persisted preference snapshot',async()=>{const r=popup();await r.settle();r.elements.get('color_ring').onclick();for(let n=1;n<=25;n++)r.elements.get('colorR').oninput({target:{value:String(n)}});await r.elements.get('colorDone').onclick();assert.equal(r.writes.length,1);assert.equal(r.saved.limitLiveSettings.colors.ring,'#19eded')});
 test('Escape closes the inline editor and flushes pending color changes',async()=>{const r=popup();await r.settle();r.elements.get('color_ring').onclick();r.elements.get('colorB').oninput({target:{value:'12'}});r.document.keydown({key:'Escape',preventDefault(){},stopPropagation(){}});await r.settle();assert.equal(r.elements.get('colorEditor').hidden,true);assert.equal(r.saved.limitLiveSettings.colors.ring,'#eded0c');assert.equal(r.document.activeElement,r.elements.get('color_ring'))});
-test('per-color reset preserves other overrides and manual geometry',async()=>{const r=popup();await r.settle();await r.elements.get('hex_ring').onchange({target:{value:'#123456'}});await r.elements.get('hex_percent').onchange({target:{value:'#abcdef'}});r.elements.get('color_ring').onclick();await r.elements.get('colorDefault').onclick();assert.equal(r.saved.limitLiveSettings.colors.ring,'#ededed');assert.equal(r.saved.limitLiveSettings.colors.percent,'#abcdef')});
+test('per-color reset preserves other overrides and manual geometry',async()=>{const r=popup();await r.settle();await r.elements.get('hex_ring').onchange({target:{value:'#123456'}});await r.elements.get('hex_percent').onchange({target:{value:'#abcdef'}});r.elements.get('color_ring').onclick();await r.elements.get('colorDefault').onclick();assert.equal(r.saved.limitLiveSettings.colors.ring,'#ededed');assert.equal(r.saved.limitLiveSettings.colors.percent,'#abcdef');await r.elements.get('resetColor_percent').onclick();assert.equal(r.saved.limitLiveSettings.colors.percent,'#f4f4f4')});
 test('a rejected autosave is visible and restores the last saved color',async()=>{const r=popup(true);await r.settle();r.elements.get('color_ring').onclick();r.elements.get('colorR').oninput({target:{value:'11'}});await r.elements.get('colorDone').onclick();assert.match(r.elements.get('colorSaveStatus').textContent,/Could not save/);assert.equal(r.elements.get('hex_ring').value,'#ededed')});
-test('manual sizing is bounded by the new smaller range',async()=>{const r=popup();await r.settle();await r.elements.get('diameterNumber').onchange({target:{value:'32'}});assert.equal(r.saved.limitLiveSettings.diameter,32);await r.elements.get('diameterNumber').onchange({target:{value:'151'}});assert.equal(r.saved.limitLiveSettings.diameter,32);assert.match(r.elements.get('error').textContent,/32–150/)});
+test('manual sizing enforces genuine physical domain bounds while extending beyond slider rail',async()=>{
+  const r=popup();await r.settle();
+  await r.elements.get('diameterNumber').onchange({target:{value:'20'}});assert.equal(r.saved.limitLiveSettings.diameter,20);
+  await r.elements.get('diameterNumber').onchange({target:{value:'401'}});assert.equal(r.saved.limitLiveSettings.diameter,20);assert.match(r.elements.get('error').textContent,/20–400/);
+});
 
-test('English is the initial UI even in Russian Chrome and language changes apply without reopening',async()=>{const r=popup();await r.settle();assert.equal(r.document.documentElement.lang,'en');assert.match(r.elements.get('app').innerHTML,/Overview/);r.elements.get('settings').onclick();r.elements.get('pref_colorsGroup').onclick();await r.elements.get('language').onchange({target:{value:'ru'}});assert.equal(r.saved.limitLiveSettings.language,'ru');assert.equal(r.document.documentElement.lang,'ru');assert.match(r.elements.get('app').innerHTML,/Обзор/);assert.match(r.elements.get('meters').innerHTML,/73,4%/);assert.equal(r.elements.get('prefs').hidden,false);assert.equal(r.elements.get('colorsGroup').hidden,false);assert.equal(r.elements.get('geometryGroup').hidden,true);const reopened=popup(false,r.saved.limitLiveSettings);await reopened.settle();assert.equal(reopened.document.documentElement.lang,'ru')});
+test('English is the initial UI even in Russian Chrome and language changes apply without reopening',async()=>{const r=popup();await r.settle();assert.equal(r.document.documentElement.lang,'en');assert.match(r.elements.get('app').innerHTML,/Overview/);r.elements.get('settings').onclick();r.elements.get('pref_colorsGroup').onclick();await r.elements.get('language_ru').onclick();assert.equal(r.saved.limitLiveSettings.language,'ru');assert.equal(r.document.documentElement.lang,'ru');assert.match(r.elements.get('app').innerHTML,/Обзор/);assert.match(r.elements.get('meters').innerHTML,/73,4%/);assert.equal(r.elements.get('prefs').hidden,false);assert.equal(r.elements.get('colorsGroup').hidden,false);assert.equal(r.elements.get('geometryGroup').hidden,true);const reopened=popup(false,r.saved.limitLiveSettings);await reopened.settle();assert.equal(reopened.document.documentElement.lang,'ru')});
 test('overview and settings are separate keyboard-accessible views',async()=>{const r=popup();await r.settle();assert.equal(r.elements.get('overview').hidden,false);r.elements.get('overviewTab').onkeydown({key:'ArrowRight',preventDefault(){}});assert.equal(r.elements.get('overview').hidden,true);assert.equal(r.elements.get('prefsHolder').hidden,false);assert.equal(r.elements.get('settings').attrs['aria-selected'],'true');r.elements.get('settings').onkeydown({key:'Home',preventDefault(){}});assert.equal(r.elements.get('overview').hidden,false)});
-test('export downloads a versioned JSON with the latest pending edit and no account data',async()=>{const r=popup();await r.settle();r.elements.get('hex_ring').oninput({target:{value:'#123456'}});await r.elements.get('exportSettings').onclick();assert.equal(r.downloads.length,1);assert.equal(r.downloads[0].download,'ChatGPT-Limit-Live-settings-v1.8.0.json');const json=await r.blobs.get(r.downloads[0].href).text(),data=JSON.parse(json);assert.equal(data.settings.colorOverrides.ring,'#123456');assert.equal(data.settings.language,'en');assert.doesNotMatch(json,/accessToken|accountId|updatedAt|business/);assert.match(r.elements.get('backupStatus').textContent,/Export started/)});
+test('export downloads a versioned JSON with the latest pending edit and no account data',async()=>{const r=popup();await r.settle();r.elements.get('hex_ring').oninput({target:{value:'#123456'}});await r.elements.get('exportSettings').onclick();assert.equal(r.downloads.length,1);assert.equal(r.downloads[0].download,'ChatGPT-Limit-Live-settings-v1.9.2.json');const json=await r.blobs.get(r.downloads[0].href).text(),data=JSON.parse(json);assert.equal(data.settings.colorOverrides.ring,'#123456');assert.equal(data.settings.language,'en');assert.doesNotMatch(json,/accessToken|accountId|updatedAt|business/);assert.match(r.elements.get('backupStatus').textContent,/Export started/)});
 const importEvent=text=>({target:{files:[{size:Buffer.byteLength(text),text:async()=>text}],value:'settings.json'}});
 test('valid settings import applies all preferences and can be undone',async()=>{const r=popup();await r.settle();r.elements.get('settings').onclick();await r.elements.get('diameterNumber').onchange({target:{value:'80'}});const backup=r.ctx.LimitLiveCore.exportSettings({language:'ru',diameter:110,colorOverrides:{percent:'#abcdef'},hidden:true,point:{x:.2,y:.8}},'1.5.0');await r.elements.get('importFile').onchange(importEvent(JSON.stringify(backup)));assert.equal(r.saved.limitLiveSettings.diameter,110);assert.equal(r.saved.limitLiveSettings.hidden,true);assert.equal(r.saved.limitLiveSettings.colors.percent,'#abcdef');assert.equal(r.document.documentElement.lang,'ru');assert.match(r.elements.get('backupStatus').textContent,/импортированы/);assert.equal(r.elements.get('undoImport').hidden,false);await r.elements.get('undoImport').onclick();assert.equal(r.saved.limitLiveSettings.diameter,80);assert.equal(r.saved.limitLiveSettings.hidden,false);assert.equal(r.document.documentElement.lang,'en');assert.equal(r.elements.get('undoImport').hidden,true)});
 test('invalid or oversized import leaves preferences and current colors unchanged',async()=>{const r=popup();await r.settle();await r.elements.get('hex_ring').onchange({target:{value:'#123456'}});const before=JSON.stringify(r.saved.limitLiveSettings);await r.elements.get('importFile').onchange(importEvent('{bad'));assert.equal(JSON.stringify(r.saved.limitLiveSettings),before);assert.match(r.elements.get('error').textContent,/Could not import/);let read=false;await r.elements.get('importFile').onchange({target:{files:[{size:65537,text:async()=>{read=true;return '{}'}}]}});assert.equal(read,false);assert.equal(JSON.stringify(r.saved.limitLiveSettings),before)});
@@ -88,13 +101,13 @@ test('shared styles include hover/active feedback, focus-visible rings and unive
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\*,\*::before,\*::after\{animation:none!important;transition:none!important\}\}/);
 });
 test('popup renders side-by-side dual quota cards and exposes 5-hour mini widget and layout controls',async()=>{
- const dualState={status:'current',updatedAt:Date.now(),usage:{plan:'business',windows:[{kind:'weekly',remaining:82,seconds:604800,resetAt:Date.now()+86400000},{kind:'fiveHour',remaining:18,seconds:18000,resetAt:Date.now()+7200000}],additional:[]}};
+ const dualState={status:'current',updatedAt:Date.now(),usage:{plan:'business',windows:[{kind:'weekly',remaining:82,used:18,seconds:604800,resetAt:Date.now()+86400000},{kind:'fiveHour',remaining:18,used:82,seconds:18000,resetAt:Date.now()+7200000}],additional:[]}};
  const r=popup(false,undefined,dualState);await r.settle();
  const html=r.elements.get('meters').innerHTML;
  assert.match(html,/class="quota-grid"/);assert.match(html,/82%/);assert.match(html,/18%/);assert.match(html,/7d/);assert.match(html,/5h/);assert.match(html,/data-tone="warning"/);
  r.elements.get('settings').onclick();
  assert.match(r.elements.get('appearancePreview').innerHTML,/preview-mini/);
- await r.elements.get('widgetLayout').onchange({target:{value:'column'}});
+ await r.elements.get('widgetLayout_column').onclick();
  assert.equal(r.saved.limitLiveSettings.widgetLayout,'column');assert.match(r.elements.get('appearancePreview').innerHTML,/data-layout="column"/);
  await r.elements.get('showFiveHour').onchange({target:{checked:false}});
  assert.equal(r.saved.limitLiveSettings.showFiveHour,false);assert.doesNotMatch(r.elements.get('appearancePreview').innerHTML,/preview-mini/);
@@ -113,4 +126,77 @@ test('settings sliders adjust geometry, tooltip, interval and circle size cleanl
  assert.equal(r.saved.limitLiveSettings.interval,90);
  await r.elements.get('showPeriodTags').onchange({target:{checked:false}});
  assert.equal(r.saved.limitLiveSettings.showPeriodTags,false);
+});
+test('double-click on any slider resets to default safely without debounce race and leaves numeric inputs selectable',async()=>{
+ const r=popup();await r.settle();
+ assert.equal(r.elements.get('diameterNumber').ondblclick,undefined);
+ assert.equal(r.elements.get('ringWidth').ondblclick,undefined);
+ r.elements.get('diameter').oninput({target:{value:'136'}});
+ await r.elements.get('diameter').ondblclick();
+ await new Promise(resolve=>setTimeout(resolve,160));
+ await r.settle();
+ assert.equal(r.saved.limitLiveSettings.diameter,50);
+ assert.equal(r.elements.get('diameterNumber').value,'50');
+ r.elements.get('settings').onclick();
+ await r.elements.get('ringWidthRange').onchange({target:{value:'2'}});
+ await r.elements.get('ringWidthRange').ondblclick();
+ assert.equal(r.saved.limitLiveSettings.ringWidth,5);
+ await r.elements.get('numberScaleRange').onchange({target:{value:'45'}});
+ await r.elements.get('numberScaleRange').ondblclick();
+ assert.equal(r.saved.limitLiveSettings.numberScale,.34);
+ await r.elements.get('tooltipDelayRange').onchange({target:{value:'800'}});
+ await r.elements.get('tooltipDelayRange').ondblclick();
+ assert.equal(r.saved.limitLiveSettings.tooltipDelay,250);
+ await r.elements.get('intervalRange').onchange({target:{value:'120'}});
+ await r.elements.get('intervalRange').ondblclick();
+ assert.equal(r.saved.limitLiveSettings.interval,30);
+ r.elements.get('color_ring').onclick();
+ r.elements.get('colorR').oninput({target:{value:'10'}});
+ await r.elements.get('colorR').ondblclick();
+ assert.equal(r.saved.limitLiveSettings.colors.ring,'#ededed');
+});
+test('all discrete choice settings use segmented radio groups with zero native select menus',async()=>{
+ const r=popup();await r.settle();
+ assert.doesNotMatch(r.elements.get('app').innerHTML,/<select\b/);
+ assert.doesNotMatch(r.elements.get('prefsHolder').innerHTML,/<select\b/);
+ r.elements.get('settings').onclick();
+ r.elements.get('fontWeight_400').onkeydown({key:'ArrowRight',preventDefault(){}});await r.settle();
+ assert.equal(r.saved.limitLiveSettings.fontWeight,500);
+ assert.equal(r.elements.get('fontWeight_500').attrs['aria-checked'],'true');
+ r.elements.get('decimals_1').onkeydown({key:'ArrowRight',preventDefault(){}});await r.settle();
+ assert.equal(r.saved.limitLiveSettings.decimals,2);
+ assert.match(r.elements.get('meters').innerHTML,/73\.4%/);
+});
+test('one-click copy appearance, clipboard fallback, paste apply and personal default preset work end-to-end',async()=>{
+ const r=popup();await r.settle();r.elements.get('settings').onclick();
+ await r.elements.get('diameterNumber').onchange({target:{value:'92'}});
+ await r.elements.get('interval').onchange({target:{value:'120'}});
+ await r.elements.get('copyAppearance').onclick();
+ const copied=JSON.parse(r.getClipboard());
+ assert.equal(copied.format,'chatgpt-limit-live-appearance');assert.equal(copied.appearance.diameter,92);
+ assert.match(r.elements.get('backupStatus').textContent,/Appearance JSON copied/);
+ await r.elements.get('saveDefaultPreset').onclick();
+ assert.ok(r.saved.limitLiveDefaultPreset);assert.match(r.elements.get('backupStatus').textContent,/default preset/);
+ await r.elements.get('diameterNumber').onchange({target:{value:'40'}});
+ await r.elements.get('applyDefaultPreset').onclick();
+ assert.equal(r.saved.limitLiveSettings.diameter,92);
+ r.setClipboard(JSON.stringify(r.ctx.LimitLiveCore.exportAppearance({diameter:118,theme:'light'})));
+ await r.elements.get('pasteClipboard').onclick();
+ assert.equal(r.saved.limitLiveSettings.diameter,118);assert.equal(r.saved.limitLiveSettings.theme,'light');assert.equal(r.saved.limitLiveSettings.interval,120);
+ await r.elements.get('clearDefaultPreset').onclick();
+ assert.equal(r.saved.limitLiveDefaultPreset,undefined);
+ const blocked=popup(false,undefined,undefined,{clipboardFails:true});await blocked.settle();
+ await blocked.elements.get('copySettings').onclick();
+ assert.equal(blocked.elements.get('jsonPanel').hidden,false);
+ assert.equal(blocked.elements.get('settingsJsonBox').selected,true);
+});
+test('pacing insight renders cleanly, respects toggle, and manual refresh triggers tab message with cooldown',async()=>{
+ const r=popup();await r.settle();
+ assert.match(r.elements.get('meters').innerHTML,/pace-line/);
+ await r.elements.get('showPacing').onchange({target:{checked:false}});
+ assert.doesNotMatch(r.elements.get('meters').innerHTML,/pace-line/);
+ await r.elements.get('refreshNow').onclick();
+ assert.equal(r.tabMessages.length,1);assert.equal(r.tabMessages[0].msg.type,'limit-live-refresh');
+ await r.elements.get('refreshNow').onclick();
+ assert.equal(r.tabMessages.length,1);assert.match(r.elements.get('error').textContent,/5s/);
 });

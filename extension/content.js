@@ -199,6 +199,7 @@ const onRuntimeMessage=(message,_sender,respond)=>{
   if(stopped)return;
   if(message?.type==='limit-live-state'){respond(publicState());}
   if(message?.type==='limit-live-settings'){setMode('panel');respond({ok:true})}
+  if(message?.type==='limit-live-refresh'){nativeResetRevision++;request(0);respond({ok:true,retryAt:monitor.state.retryAt})}
 };
 const onStorageChanged=(changes,area)=>{if(!stopped&&area==='local'&&changes.limitLiveSettings){cfg=C.settings(changes.limitLiveSettings.newValue);render();publish();schedule()}};
 window.addEventListener('message',onMessage);

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.9.2 — 2026-11-30
+
+- **Double-click slider reset & unbounded exact inputs:** Double-click any slider (Overview Circle size, Settings Geometry/Hover/App sliders, or RGB color channels) to snap it back to its default without debounce or `pointerup` save races, while preserving double-click text selection inside paired numeric fields and providing accessible per-parameter Reset (`↺`) buttons. Numeric fields now accept valid domain values beyond each slider rail's everyday range (e.g. diameter `20–400 px`, refresh `30–3600 s`, tooltip delay `0–10000 ms`) and dynamically extend the slider rail with an `Ext` indicator.
+- **Segmented radio controls & strict monochrome overlays:** Replaced all 6 native `<select>` dropdowns (`fontWeight`, `decimals`, `widgetLayout`, `language`, `theme`, `position`) and mode buttons with WAI-ARIA `radiogroup` segmented controls, eliminating unstyled OS dropdown popups and keeping 100% pure `R=G=B` monochrome surfaces across Light and Dark themes (`>= 3:1` interactive border contrast, fixed sticky nav corner bleed, `491 px` fit in Overview with zero scrollbar).
+- **One-click Copy Appearance / Settings, Paste JSON & Personal Default Preset:** Added **Copy appearance** (`chatgpt-limit-live-appearance` allowlisted snapshot with units/save state), **Copy all JSON**, **Paste clipboard**, inline selectable JSON editor fallback, and **Personal default preset** (`Save as default` / `Apply default` / `Clear`) alongside file export/import and factory reset. Added inline per-color reset buttons, exact RGB channel inputs, and a `Custom` preset badge.
+- **Quota pacing insight & manual live refresh:** Added deterministic linear pacing markers and pace headroom / burn-rate forecasts (`+delta% pace buffer` vs `At this pace ~Xh left`) to Overview cards and Hover Tooltip (toggleable in Settings → Widget), synced `decimals` across all views, and added a rate-limit-respecting **Refresh now** button (`R` shortcut) in Overview.
+- **Validation:** `npm run check`, **185** automated unit/integration tests, `package.py` deterministic archive, and headless Chromium `400×600` live popup/monochrome/interaction audit.
+
 ## 1.9.1 — 2026-11-29
 
 - Move `7d` / `5h` (`7д` / `5ч`) period labels cleanly below the circular rings (4 px gap, zero arc overlap) and add a **7d / 5h labels** toggle in Settings → Widget.

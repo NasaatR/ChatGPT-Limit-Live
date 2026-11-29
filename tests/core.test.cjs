@@ -30,3 +30,14 @@ test('refresh right after invalidate starts a new request instead of reusing the
   releaseOld();await first;assert.equal(e.state.usage.windows[0].remaining,85);
 });
 test('fractional subtraction avoids floating-point drift',()=>{const r=C.normalize(usage(window(604800,66.7)));assert.equal(r.windows[0].remaining,33.3);assert.equal(C.snapshot({status:'current',usage:r,updatedAt:Date.now()}).usage.windows[0].used,66.7)});
+test('pacing computes deterministic pace headroom and exhaustion estimate without guessing',()=>{
+  const now=1800000000000;
+  const ahead=C.pacing({kind:'weekly',seconds:604800,remaining:70,used:30,resetAt:now+302400*1000},now);
+  assert.equal(ahead.timeRemainingPercent,50);assert.equal(ahead.delta,20);assert.equal(ahead.status,'ahead');assert.equal(ahead.exhaustMs,null);
+  const fast=C.pacing({kind:'weekly',seconds:604800,remaining:20,used:80,resetAt:now+302400*1000},now);
+  assert.equal(fast.status,'fast');assert.ok(fast.exhaustMs>0&&fast.exhaustMs<302400*1000);
+  const early=C.pacing({kind:'fiveHour',seconds:18000,remaining:90,used:10,resetAt:now+17980*1000},now);
+  assert.equal(early.exhaustMs,null);
+  assert.equal(C.pacing({kind:'weekly',seconds:null,remaining:50,used:50,resetAt:now+1000},now),null);
+  assert.equal(C.pacing({kind:'weekly',seconds:604800,remaining:50,used:50,resetAt:now-1},now),null);
+});
