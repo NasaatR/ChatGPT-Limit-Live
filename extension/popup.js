@@ -2,7 +2,7 @@
 const C=globalThis.LimitLiveCore,UI=globalThis.LimitLiveUI,t=UI.t;
 let cfg=C.settings(),savedCfg=cfg,state=null,selectedTabId=null,saving=0,revision=0,saveTimer=null,saveState='idle',colorEditor,writes=Promise.resolve();
 let view='overview',prefSection='geometryGroup',mountedLanguage='',errorMessage='',errorCode='',backupState='',undoSettings=null,importBusy=false,pendingScroll=null,lastControlsCfg=null,lastControlsLang='';
-let defaultPreset=null,jsonBoxOpen=false,jsonDraft='',refreshBusy=false,lastManualRefreshAt=0;
+let defaultPreset=null,jsonBoxOpen=false,jsonDraft='',refreshBusy=false,lastManualRefreshAt=0,statusCopied=false,copyFeedbackTimer=null;
 const resetGuards={};
 const version=chrome.runtime.getManifest?.().version||'',htmlCache=new Map(),els=new Map();
 const q=id=>{let node=els.get(id);if(!node){node=document.getElementById(id);if(node)els.set(id,node);}return node;};
@@ -14,7 +14,7 @@ function cancelDebounce(){if(saveTimer!==null){clearTimeout(saveTimer);saveTimer
 function mount(){
   const activeId=document.activeElement?.id||'',scroller=mountedLanguage?q(view==='settings'?'prefsHolder':'overview'):null,scrollTop=scroller?.scrollTop||0;
   colorEditor?.destroy();htmlCache.clear();els.clear();lastControlsCfg=null;lastControlsLang='';mountedLanguage=UI.language;
-  q('app').innerHTML=`<header class="popup-header"><div class="brand"><span class="brand-mark">${UI.svg('logo')}</span><span class="brand-copy"><strong>Limit Live</strong><small>Work / Codex${version?' · v'+UI.esc(version):''}</small></span></div><span id="plan" class="plan"></span></header><nav class="popup-tabs" role="tablist" aria-label="Limit Live"><button type="button" id="overviewTab" role="tab" aria-controls="overview">${t.overview}</button><button type="button" id="settings" role="tab" aria-controls="prefsHolder">${UI.svg('gear')}${t.settings}</button></nav><div id="error" class="popup-error" role="status"></div><section id="overview" class="popup-view" role="tabpanel" aria-labelledby="overviewTab"><div id="meters"></div><div id="resets"></div><div id="additional" class="additional"></div><section class="display-controls"><div class="control-heading">${t.widget}</div><div id="mode" class="segments mode" role="radiogroup" aria-label="${t.display}"><button type="button" role="radio" id="modePanel" aria-checked="false">${t.panel}</button><button type="button" role="radio" id="modeCompact" aria-checked="false">${t.compact}</button><button type="button" role="radio" id="modeIcon" aria-checked="false">${t.iconOnly}</button></div>${UI.sizeControl()}<p id="modeHint" class="note mode-hint" hidden>${t.modeHint}</p></section><footer class="footer"><span id="status" class="status" role="status"></span><span id="checked" class="version"></span><button type="button" id="refreshNow" class="refresh-button" aria-label="${UI.esc(t.refreshNow)}" title="${UI.esc(t.refreshNow)} · R">${UI.svg('refresh')}</button><a id="open" class="open-link" href="https://chatgpt.com/" target="_blank" rel="noreferrer noopener">${t.open}${UI.svg('arrow')}</a></footer><p id="pin" class="note pin-note" hidden>${t.pin}</p></section><section id="prefsHolder" class="popup-view" role="tabpanel" aria-labelledby="settings" hidden></section>`;
+  q('app').innerHTML=`<header class="popup-header"><div class="brand"><span class="brand-mark">${UI.svg('logo')}</span><span class="brand-copy"><strong>Limit Live</strong><small>Work / Codex${version?' · v'+UI.esc(version):''}</small></span></div><span id="plan" class="plan"></span></header><nav class="popup-tabs" role="tablist" aria-label="Limit Live"><button type="button" id="overviewTab" role="tab" aria-controls="overview">${t.overview}</button><button type="button" id="settings" role="tab" aria-controls="prefsHolder">${UI.svg('gear')}${t.settings}</button></nav><div id="error" class="popup-error" role="status"></div><section id="overview" class="popup-view" role="tabpanel" aria-labelledby="overviewTab"><div id="meters"></div><div id="resets"></div><div id="additional" class="additional"></div><section class="display-controls"><div class="control-heading">${t.widget}</div><div id="mode" class="segments mode" role="radiogroup" aria-label="${t.display}"><button type="button" role="radio" id="modePanel" aria-checked="false">${t.panel}</button><button type="button" role="radio" id="modeCompact" aria-checked="false">${t.compact}</button><button type="button" role="radio" id="modeIcon" aria-checked="false">${t.iconOnly}</button></div>${UI.sizeControl()}<p id="modeHint" class="note mode-hint" hidden>${t.modeHint}</p></section><footer class="footer"><span id="status" class="status" role="status"></span><span id="checked" class="version"></span><button type="button" id="copyStatus" class="copy-button" aria-label="${UI.esc(t.copyStatus)}" title="${UI.esc(t.copyStatus)} · C">${UI.svg('copy')}</button><button type="button" id="refreshNow" class="refresh-button" aria-label="${UI.esc(t.refreshNow)}" title="${UI.esc(t.refreshNow)} · R">${UI.svg('refresh')}</button><a id="open" class="open-link" href="https://chatgpt.com/" target="_blank" rel="noreferrer noopener">${t.open}${UI.svg('arrow')}</a></footer><p id="pin" class="note pin-note" hidden>${t.pin}</p></section><section id="prefsHolder" class="popup-view" role="tabpanel" aria-labelledby="settings" hidden></section>`;
   q('prefsHolder').innerHTML=UI.controls({mode:false});
   bind();pendingScroll={view,top:scrollTop};
   if(activeId&&q(activeId))q(activeId).focus?.({preventScroll:true});
@@ -25,6 +25,22 @@ function setSection(id){
   if(id!==prefSection){colorEditor?.close(false);prefSection=id;pendingScroll={view:'settings',top:0};}
   render();
 }
+function describeJsonDraft(text){
+  const raw=String(text||'');if(!raw.trim())return '';
+  try{
+    const parsed=C.importSnapshot(raw,cfg);
+    const themeName=t[parsed.settings.theme]||parsed.settings.theme;
+    const metricTag=parsed.settings.metric==='used'?` · ${t.metricUsed}`:'';
+    const kind=parsed.kind==='appearance'?t.jsonKindAppearance:t.jsonKindSettings;
+    const extra=parsed.kind==='settings'?` · ${parsed.settings.language.toUpperCase()}`:'';
+    return `${t.jsonValidPrefix}: ${kind} · ${parsed.settings.diameter} px · ${themeName}${metricTag}${extra}`;
+  }catch{return t.jsonInvalidShort;}
+}
+function syncJsonSummary(){
+  const summaryEl=q('jsonSummary');if(!summaryEl)return;
+  const text=jsonBoxOpen?describeJsonDraft(jsonDraft):'';
+  summaryEl.hidden=!text;if(text)summaryEl.textContent=text;
+}
 function render(){
   UI.setLanguage(cfg.language);if(mountedLanguage!==UI.language)mount();
   document.documentElement.lang=UI.language;document.documentElement.dataset.theme=cfg.theme;
@@ -34,16 +50,18 @@ function render(){
   for(const id of groupIds){const selected=id===prefSection;q(id).hidden=!selected;q('pref_'+id).setAttribute('aria-selected',String(selected));q('pref_'+id).setAttribute('tabindex',selected?'0':'-1');}
   q('appearancePreview').hidden=view!=='settings'||!['geometryGroup','colorsGroup'].includes(prefSection);
   if(!q('appearancePreview').hidden)setHTML('appearancePreview',UI.previewHTML(state,cfg));
-  const info=C.badge(state||{});q('plan').textContent=state?.usage?.plan||'';q('plan').hidden=!state?.usage?.plan;
+  const info=C.badge(state||{},Date.now(),cfg);q('plan').textContent=state?.usage?.plan||'';q('plan').hidden=!state?.usage?.plan;
   const emptyState=!state?'empty':state.status==='loading'||state.status==='switching'?'loading':['signedOut','forbidden','limited','unsupported','identity','offline'].includes(state.status)?'error':'empty';
   q('meters').setAttribute('aria-busy',String(!state?.usage&&emptyState==='loading'));
   setHTML('meters',state?.usage?UI.meters(state.usage,cfg):`<p class="empty" data-state="${emptyState}">${UI.esc(state?t[state.status]||t.loading:t.noTab)}</p>`);
   for(const [id,markup] of [['additional',state?.usage?.additional?.length?`<details><summary>${t.additional}</summary>${state.usage.additional.map(p=>`<h4>${UI.esc(p.name)}</h4>${UI.meters(p,cfg)}`).join('')}</details>`:''],['resets',state?.usage?UI.resetsHTML(state.usage.resets,info.stale):'']]){
     const open=q(id).querySelector('details')?.open,changed=setHTML(id,markup);if(changed&&open){const details=q(id).querySelector('details');if(details)details.open=true;}
   }
-  q('status').textContent=state?.usage?(info.stale?t.stale:t.auto):(state?t[state.status]||t.loading:t.empty);q('status').dataset.stale=info.stale?'yes':'no';
+  q('status').textContent=statusCopied?t.statusCopied:state?.usage?(info.stale?t.stale:t.auto):(state?t[state.status]||t.loading:t.empty);q('status').dataset.stale=statusCopied?'no':info.stale?'yes':'no';
   q('checked').textContent=state?.updatedAt?UI.shortTime(state.updatedAt):'—';
   q('checked').title=state?.updatedAt?`${t.source} · ${UI.dateTime(state.updatedAt)}`:'';
+  const copyBtn=q('copyStatus');
+  if(copyBtn){copyBtn.disabled=!state?.usage;copyBtn.dataset.copied=statusCopied?'yes':'no';setHTML('copyStatus',UI.svg(statusCopied?'check':'copy'));}
   const refreshBtn=q('refreshNow');
   if(refreshBtn){refreshBtn.disabled=refreshBusy||!selectedTabId;refreshBtn.dataset.busy=refreshBusy?'yes':'no';}
   if(cfg!==lastControlsCfg||UI.language!==lastControlsLang){
@@ -57,7 +75,10 @@ function render(){
   q('exportSettings').disabled=importBusy;q('importSettings').disabled=importBusy;
   q('jsonPanel').hidden=!jsonBoxOpen;q('toggleJsonBox').setAttribute('aria-expanded',String(jsonBoxOpen));
   if(document.activeElement!==q('settingsJsonBox')&&q('settingsJsonBox').value!==jsonDraft)q('settingsJsonBox').value=jsonDraft;
-  q('defaultPresetStatus').textContent=defaultPreset?`${t.personalDefault} · ${defaultPreset.diameter} px · ${defaultPreset.theme}`:t.defaultEmpty;
+  syncJsonSummary();
+  const presetTheme=defaultPreset?(t[defaultPreset.theme]||defaultPreset.theme):'';
+  const presetMetric=defaultPreset?.metric==='used'?` · ${t.metricUsed}`:'';
+  q('defaultPresetStatus').textContent=defaultPreset?`${t.personalDefault} · ${defaultPreset.diameter} px · ${presetTheme}${presetMetric}`:t.defaultEmpty;
   q('applyDefaultPreset').disabled=!defaultPreset||importBusy;q('clearDefaultPreset').hidden=!defaultPreset;
   q('pin').hidden=isPinned;q('error').textContent=errorCode?t[errorCode]:errorMessage;
   q('modeHint').hidden=!cfg.hidden;
@@ -75,7 +96,7 @@ function enqueue(desired,current){
 }
 function flush(){if(saveTimer!==null){clearTimeout(saveTimer);saveTimer=null;return enqueue(cfg,revision);}return writes;}
 function persist(patch,delay=0){
-  if(undoSettings){undoSettings=null;backupState='';}
+  if(undoSettings||backupState){undoSettings=null;backupState='';}
   cfg=C.settings({...cfg,...patch});const current=++revision;saveState='saving';render();cancelDebounce();
   if(delay){saveTimer=setTimeout(()=>{saveTimer=null;enqueue(cfg,current)},delay);return Promise.resolve();}
   return enqueue(cfg,current);
@@ -84,6 +105,7 @@ function keyLimits(key){
   if(key==='diameter')return C.NUMERIC_SPECS.diameter.limits;
   const spec=UI.numericControls[key];
   if(key==='ringWidth')return [spec.limitMin,Math.min(spec.limitMax,Math.floor(cfg.diameter/4)/2)];
+  if(key==='criticalAt')return [spec.limitMin,Math.min(spec.limitMax,cfg.warningAt)];
   return [spec.limitMin,spec.limitMax];
 }
 function numericChange(key,event){
@@ -106,7 +128,7 @@ function resetSliderParam(key,rangeId,numId){
   if(range){
     const spec=key==='diameter'?C.NUMERIC_SPECS.diameter:UI.numericControls[key];
     const railMin=key==='diameter'?spec.rail[0]:spec.min;
-    const railMax=key==='diameter'?spec.rail[1]:key==='ringWidth'?Math.min(spec.max,Math.floor(cfg.diameter/4)/2):spec.max;
+    const railMax=key==='diameter'?spec.rail[1]:key==='ringWidth'?Math.min(spec.max,Math.floor(cfg.diameter/4)/2):key==='criticalAt'?Math.min(spec.max,cfg.warningAt):spec.max;
     range.min=String(railMin);range.max=String(railMax);range.value=String(defDisplay);
   }
   setError();
@@ -232,6 +254,16 @@ async function triggerRefresh(){
   catch{return false;}
   finally{refreshBusy=false;render();}
 }
+async function copyStatus(){
+  const text=UI.formatStatusSummary(state,cfg);if(!text)return false;
+  try{
+    if(typeof navigator.clipboard?.writeText!=='function')throw new Error('Clipboard unavailable');
+    await navigator.clipboard.writeText(text);
+    statusCopied=true;clearTimeout(copyFeedbackTimer);
+    copyFeedbackTimer=setTimeout(()=>{statusCopied=false;render();},1800);
+    setError();render();return true;
+  }catch{setError('','transferError');render();return false;}
+}
 function bind(){
   q('overviewTab').onclick=()=>setView('overview');q('settings').onclick=()=>setView('settings');
   for(const id of groupIds){
@@ -243,12 +275,13 @@ function bind(){
   for(const mode of modes){
     const btn=q('mode'+mode);
     btn.onclick=()=>persist({hidden:mode==='Icon',collapsed:mode==='Compact'});
-    btn.onkeydown=e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(e.key))return;e.preventDefault();const index=modes.indexOf(mode),next=e.key==='Home'?0:e.key==='End'?modes.length-1:(index+(['ArrowRight','ArrowDown'].includes(e.key)?1:-1)+modes.length)%modes.length;const target=modes[next];persist({hidden:target==='Icon',collapsed:target==='Compact'});q('mode'+target).focus();};
+    btn.onkeydown=e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(e.key))return;e.preventDefault();const index=modes.indexOf(mode),next=e.key==='Home'?0:e.key==='End'?modes.length-1:(index+(['ArrowRight','ArrowDown'].includes(e.key)?1:-1)+modes.length)%modes.length;const target=modes[next];persist({hidden:target==='Icon',collapsed:target==='Compact'});q('mode'+target).focus({preventScroll:true});};
   }
   bindRadioGroup('language',UI.radioGroups.language,val=>persist({language:val}));
   bindRadioGroup('theme',UI.radioGroups.theme,val=>persist({theme:val}));
   bindRadioGroup('position',UI.radioGroups.position,val=>persist({position:val,point:null}));
   bindRadioGroup('widgetLayout',UI.radioGroups.widgetLayout,val=>persist({widgetLayout:val}));
+  bindRadioGroup('metric',UI.radioGroups.metric,val=>persist({metric:val}));
   bindRadioGroup('fontWeight',UI.radioGroups.fontWeight,val=>persist({fontWeight:Number(val)}));
   bindRadioGroup('decimals',UI.radioGroups.decimals,val=>persist({decimals:Number(val)}));
   bindSliderPair('diameter','diameter','diameterNumber','reset_diameter');
@@ -265,13 +298,14 @@ function bind(){
   q('copySettings').onclick=()=>copySnapshot('settings');
   q('pasteClipboard').onclick=pasteFromClipboard;
   q('toggleJsonBox').onclick=()=>{jsonBoxOpen=!jsonBoxOpen;if(jsonBoxOpen&&!jsonDraft)jsonDraft=JSON.stringify(C.exportSettings(cfg,version),null,2)+'\n';render();if(jsonBoxOpen)q('settingsJsonBox')?.focus?.();};
-  q('settingsJsonBox').oninput=e=>{jsonDraft=e.target.value;};
+  q('settingsJsonBox').oninput=e=>{jsonDraft=e.target.value;syncJsonSummary();};
   q('applyJsonBtn').onclick=()=>applyJsonText(q('settingsJsonBox').value);
   q('saveDefaultPreset').onclick=saveAsDefaultPreset;
   q('applyDefaultPreset').onclick=applySavedDefaultPreset;
   q('clearDefaultPreset').onclick=clearSavedDefaultPreset;
   q('exportSettings').onclick=exportFile;q('importSettings').onclick=()=>q('importFile').click();q('importFile').onchange=importFile;
   q('undoImport').onclick=async()=>{if(!undoSettings)return;if(await persist(undoSettings)){undoSettings=null;backupState='importUndone';render();}};
+  if(q('copyStatus'))q('copyStatus').onclick=copyStatus;
   if(q('refreshNow'))q('refreshNow').onclick=triggerRefresh;
 }
 let isPinned=true,refreshing=false,refreshTimer=null;
@@ -284,12 +318,18 @@ const onStorageChanged=(changes,area)=>{
   }
 };
 const onGlobalKeydown=e=>{
-  if(view!=='overview'||e.metaKey||e.ctrlKey||e.altKey)return;
+  if(e.metaKey||e.ctrlKey||e.altKey)return;
   const tag=e.target?.tagName?.toLowerCase?.();
   if(['input','textarea','select'].includes(tag)||e.target?.isContentEditable)return;
-  if(e.key==='r'||e.key==='R'){e.preventDefault();triggerRefresh();}
+  if(view==='overview'){
+    if(e.key==='r'||e.key==='R'){e.preventDefault();triggerRefresh();}
+    else if(e.key==='c'||e.key==='C'){e.preventDefault();copyStatus();}
+  }else if(view==='settings'&&/^[1-5]$/.test(e.key)){
+    const target=groupIds[Number(e.key)-1];
+    if(target){e.preventDefault();setSection(target);q('pref_'+target)?.focus?.({preventScroll:true});}
+  }
 };
-globalThis.addEventListener?.('pagehide',()=>{if(refreshTimer!==null&&typeof clearInterval==='function'){clearInterval(refreshTimer);refreshTimer=null;}chrome.storage.onChanged?.removeListener?.(onStorageChanged);document.removeEventListener?.('keydown',onGlobalKeydown);colorEditor?.destroy();flush();});
+globalThis.addEventListener?.('pagehide',()=>{clearTimeout(copyFeedbackTimer);if(refreshTimer!==null&&typeof clearInterval==='function'){clearInterval(refreshTimer);refreshTimer=null;}chrome.storage.onChanged?.removeListener?.(onStorageChanged);document.removeEventListener?.('keydown',onGlobalKeydown);colorEditor?.destroy();flush();});
 document.addEventListener?.('keydown',onGlobalKeydown);
 async function refresh(){if(refreshing)return;refreshing=true;try{const [tab]=await chrome.tabs.query({active:true,currentWindow:true});const data=await chrome.runtime.sendMessage({type:'limit-live-overview',activeTabId:tab?.id});selectedTabId=data?.tabId??tab?.id??null;state=data?.state||null;render();}catch{state=null;render();}finally{refreshing=false;}}
 chrome.storage.onChanged.addListener(onStorageChanged);

@@ -35,3 +35,15 @@ test('toolbar title displays both weekly and five-hour remaining percentages whe
   assert.equal(r.badges.global,'81%');
   assert.match(r.titles.global,/81%/);assert.match(r.titles.global,/5ч 24%|5h 24%/);
 });
+test('toolbar badge and title switch live when metric is set to used',async()=>{
+  const session={},local={limitLiveSettings:{language:'en',metric:'used',warningAt:40,criticalAt:15}},badges={},titles={},events={};let message,onChanged;
+  const event=name=>({addListener:fn=>events[name]=fn});
+  const ctx=vm.createContext({console,Date,URL,Promise,structuredClone,importScripts:()=>{},chrome:{runtime:{id:'ext',getURL:p=>'chrome-extension://ext/'+p,onMessage:{addListener:f=>message=f},onInstalled:event('installed'),onStartup:event('startup')},i18n:{getUILanguage:()=>'en'},storage:{session:{get:async key=>({[key]:session[key]}),set:async values=>Object.assign(session,structuredClone(values))},local:{get:async key=>({[key]:local[key]})},onChanged:{addListener:f=>onChanged=f}},action:{setBadgeText:async p=>badges[p.tabId??'global']=p.text,setBadgeBackgroundColor:async()=>{},setBadgeTextColor:async()=>{},setTitle:async p=>titles[p.tabId??'global']=p.title},alarms:{create:async()=>{},onAlarm:event('alarm')},tabs:{onActivated:event('activated'),onRemoved:event('removed'),onUpdated:event('updated')}}});
+  vm.runInContext(fs.readFileSync(__dirname+'/../extension/core.js','utf8'),ctx);vm.runInContext(fs.readFileSync(__dirname+'/../extension/background.js','utf8'),ctx);
+  const send=(msg,tabId=1)=>new Promise(resolve=>message(msg,{id:'ext',frameId:0,tab:{id:tabId,active:true,url:'https://chatgpt.com/'},url:'https://chatgpt.com/'},resolve));
+  await send({type:'limit-live-snapshot',state:snap(73),foreground:true});
+  assert.equal(badges.global,'27%');assert.match(titles.global,/used 27%/);
+  local.limitLiveSettings={language:'en',metric:'remaining'};onChanged({limitLiveSettings:{newValue:local.limitLiveSettings}},'local');
+  await new Promise(r=>setImmediate(r));await new Promise(r=>setImmediate(r));
+  assert.equal(badges.global,'73%');assert.match(titles.global,/remaining 73%/);
+});

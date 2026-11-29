@@ -38,3 +38,14 @@ test('v1.9 enables color alerts and 5-hour mini widget by default while preservi
   assert.equal(imported.adaptiveColors,false);assert.equal(imported.showFiveHour,false);assert.equal(imported.widgetLayout,'column');
   for(const patch of [{showFiveHour:'yes'},{widgetLayout:'grid'}])assert.throws(()=>C.importSettings(JSON.stringify({...backup,settings:{...backup.settings,...patch}})));
 });
+test('metric mode and custom alert thresholds round-trip cleanly and reject invalid couplings',()=>{
+  const s=C.settings({metric:'used',warningAt:45,criticalAt:15});
+  const round=C.importSettings(JSON.stringify(C.exportSettings(s,'1.9.3')));
+  assert.equal(round.metric,'used');assert.equal(round.warningAt,45);assert.equal(round.criticalAt,15);
+  const appRound=C.importSnapshot(JSON.stringify(C.exportAppearance(s,'1.9.3')),C.settings({interval:180}));
+  assert.equal(appRound.settings.metric,'used');assert.equal(appRound.settings.warningAt,45);assert.equal(appRound.settings.interval,180);
+  const base=C.exportSettings(s,'1.9.3');
+  for(const patch of [{metric:'tokens'},{warningAt:96},{criticalAt:-1},{warningAt:15,criticalAt:25}])assert.throws(()=>C.importSettings(JSON.stringify({...base,settings:{...base.settings,...patch}})));
+  const zeroRound=C.importSettings(JSON.stringify(C.exportSettings(C.settings({warningAt:0,criticalAt:0}),'1.9.3')));
+  assert.equal(zeroRound.warningAt,0);assert.equal(zeroRound.criticalAt,0);
+});

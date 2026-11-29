@@ -24,3 +24,24 @@ test('default dark and light palettes are pure neutral monochrome on all non-acc
     for(const key of ['percent','ring','background','pill','pillText','tooltip','tooltipText','tooltipBorder','track'])assert.ok(isNeutral(p[key]),`${theme}.${key}=${p[key]} should be pure monochrome`);
   }
 });
+test('color parser normalizes rgb() and hex formats while rejecting unsafe strings',()=>{
+  assert.equal(C.color('rgb(18, 52, 86)'),'#123456');
+  assert.equal(C.color('RGB(255 0 128)'),'#ff0080');
+  assert.equal(C.color('#ABC'),'#aabbcc');
+  for(const bad of ['rgb(256, 0, 0)','rgba(1,2,3,0.5)','red;display:none','rgb(-1,0,0)'])assert.equal(C.color(bad),null);
+});
+test('metric mode and alert thresholds preserve 0, enforce critical <= warning, and update badge & tone',()=>{
+  const clamped=C.settings({warningAt:20,criticalAt:35,metric:'used'});
+  assert.equal(clamped.metric,'used');assert.equal(clamped.warningAt,20);assert.equal(clamped.criticalAt,20);
+  assert.equal(C.effectiveDefault('criticalAt',{warningAt:5}),5);
+  const zero=C.settings({warningAt:0,criticalAt:0});
+  assert.equal(zero.warningAt,0);assert.equal(zero.criticalAt,0);
+  assert.equal(C.limitTone(5,zero),'normal');
+  assert.equal(C.limitTone(38,{warningAt:40,criticalAt:15}),'warning');
+  assert.equal(C.limitTone(14,{warningAt:40,criticalAt:15}),'critical');
+  const st={status:'current',updatedAt:Date.now(),usage:{plan:'business',windows:[{kind:'weekly',seconds:604800,remaining:73.4,used:26.6,resetAt:Date.now()+86400000}],additional:[]}};
+  const usedBadge=C.badge(st,Date.now(),{metric:'used',warningAt:40,criticalAt:15});
+  assert.equal(usedBadge.text,'26%');assert.equal(usedBadge.color,'#333333');
+  const warnUsed=C.badge({...st,usage:{...st.usage,windows:[{...st.usage.windows[0],remaining:35,used:65}]}},Date.now(),{metric:'used',warningAt:40,criticalAt:15});
+  assert.equal(warnUsed.text,'65%');assert.equal(warnUsed.color,'#8a6117');
+});

@@ -22,6 +22,15 @@ class HoverDetails {
         }
         down=null;if(this.hovered&&!this.pinned)this.schedule();
       });
+      if(pinSet.has(target)){
+        on(target,'keydown',e=>{
+          if(e.key!=='Enter'&&e.key!==' ')return;
+          if(e.target?.matches?.('button,a,input,select,textarea,summary'))return;
+          e.preventDefault();this.active=target;this.dismissed=false;
+          if(this.pinned&&this.open)this.hide();
+          else if(this.allowed()){this.pinned=true;this.showNow();}
+        });
+      }
     }
     on(tip,'pointerenter',()=>{clearTimeout(this.hideTimer);this.hideTimer=null});
     on(tip,'pointerleave',()=>{if(!this.pinned)this.scheduleHide()});

@@ -12,9 +12,13 @@ class ColorEditor {
       const resetBtn=this.q('resetColor_'+key);
       if(resetBtn)resetBtn.onclick=()=>this.resetOne(key);
       const input=this.q('hex_'+key);
-      input.oninput=e=>{if(/^#[0-9a-f]{6}$/i.test(e.target.value))return this.commit(key,e.target.value,120);};
+      input.oninput=e=>{
+        const raw=String(e.target.value||'').trim();
+        if(/^#[0-9a-f]{6}$/i.test(raw)||/^rgb\(\s*\d{1,3}\s*(?:,|\s)\s*\d{1,3}\s*(?:,|\s)\s*\d{1,3}\s*\)$/i.test(raw))return this.commit(key,raw,120);
+        if(!raw||/^(#[0-9a-f]{0,6}|rgb\(?[\d,\s]*)$/i.test(raw)){input.setAttribute('aria-invalid','false');this.error('');}
+      };
       input.onchange=e=>{const normalized=C.color(e.target.value),result=this.commit(key,e.target.value);if(normalized)e.target.value=normalized;return result;};
-      input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();const normalized=C.color(input.value);if(normalized){input.value=normalized;this.commit(key,normalized);return this.close();}}};
+      input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();const normalized=C.color(input.value);if(normalized){input.value=normalized;this.commit(key,normalized);return this.close();}return this.commit(key,input.value);}};
     }
     for(const [i,channel] of ['R','G','B'].entries()){
       const slider=this.q('color'+channel);
@@ -31,14 +35,16 @@ class ColorEditor {
       if(num){
         num.oninput=e=>{
           const raw=String(e.target.value).trim(),n=Number(raw);
-          if(raw!==''&&Number.isInteger(n)&&n>=0&&n<=255){num.setAttribute?.('aria-invalid','false');return applyChannel(n,120);}
+          if(!raw){num.setAttribute?.('aria-invalid','false');this.error('');return Promise.resolve(false);}
+          if(Number.isInteger(n)&&n>=0&&n<=255){num.setAttribute?.('aria-invalid','false');this.error('');return applyChannel(n,120);}
           return Promise.resolve(false);
         };
         num.onchange=e=>{
           const raw=String(e.target.value).trim(),n=Number(raw);
           if(!raw||!Number.isInteger(n)||n<0||n>255){num.setAttribute?.('aria-invalid','true');this.error(`${t.invalidValue}: 0–255`);return Promise.resolve(false);}
-          num.setAttribute?.('aria-invalid','false');return applyChannel(n,0);
+          num.setAttribute?.('aria-invalid','false');this.error('');return applyChannel(n,0);
         };
+        num.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();return num.onchange(e);}};
       }
     }
     UI.colorSamples.forEach((hex,i)=>this.q('colorSample'+i).onclick=()=>this.key&&this.commit(this.key,hex));
@@ -55,6 +61,7 @@ class ColorEditor {
   }
   resetOne(key){
     this.cancelDebounce();
+    this.error('');
     const colorOverrides={...this.getSettings().colorOverrides};
     if(!Object.prototype.hasOwnProperty.call(colorOverrides,key))return Promise.resolve(false);
     delete colorOverrides[key];
@@ -63,7 +70,8 @@ class ColorEditor {
   resetChannel(index,channel){
     if(!this.key)return Promise.resolve(false);
     this.cancelDebounce();
-    this.channelGuard[channel]=Date.now()+80;
+    this.error('');
+    this.channelGuard[channel]=Date.now()+100;
     const baseHex=this.baseColor(this.key),baseRgb=baseHex.slice(1).match(/../g);
     const currentHex=UI.effectiveColors(this.getSettings())[this.key],rgb=currentHex.slice(1).match(/../g);
     rgb[index]=baseRgb[index];
@@ -78,6 +86,7 @@ class ColorEditor {
   commit(key,raw,delay=0){
     const value=C.color(raw),input=this.q('hex_'+key);input.setAttribute('aria-invalid',String(!value));
     if(!value){this.error(t.invalidColor);return Promise.resolve(false);}
+    this.error('');
     return this.save({colorOverrides:{...this.getSettings().colorOverrides,[key]:value}},delay);
   }
   open(key){
@@ -98,14 +107,14 @@ class ColorEditor {
     this.q('colorEditorStatus').textContent=this.q('colorSaveStatus').textContent;this.q('colorEditorStatus').dataset.state=this.q('colorSaveStatus').dataset.state;
     const value=UI.effectiveColors(this.getSettings())[this.key];
     const nums=[0,1,2].map(i=>parseInt(value.slice(1+i*2,3+i*2),16));
-    this.q('colorEditorTitle').textContent=t[this.key+'Color'];this.q('colorValue').textContent=value.toUpperCase();
+    this.q('colorEditorTitle').textContent=UI.colorLabel(this.key,this.getSettings());this.q('colorValue').textContent=value.toUpperCase();
     const rgbReadout=this.q('colorRgbValue');if(rgbReadout)rgbReadout.textContent=`rgb(${nums[0]}, ${nums[1]}, ${nums[2]})`;
     this.q('colorPreview').style.setProperty('background',value);
     this.q('colorPreview').style.setProperty('color',C.contrast('#000000',value)>C.contrast('#ffffff',value)?'#000000':'#ffffff');
     for(const [i,channel] of ['R','G','B'].entries()){
       const n=nums[i],slider=this.q('color'+channel),num=this.q('color'+channel+'Number'),out=this.q('color'+channel+'Value');
       if(slider&&this.root.activeElement!==slider)slider.value=String(n);
-      if(num&&this.root.activeElement!==num)num.value=String(n);
+      if(num&&this.root.activeElement!==num){num.value=String(n);num.setAttribute?.('aria-invalid','false');}
       if(out)out.textContent=String(n);
     }
     const defBtn=this.q('colorDefault');

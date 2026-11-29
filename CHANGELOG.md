@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.9.3 — 2026-11-30
+
+- **Remaining vs Used display mode (`metric`):** Added a segmented **Display** control (`Remaining` / `Used`, or `Остаток` / `Расход`) in **Settings → Widget** that updates Overview cards, progress bars, pacing markers, on-page orbs & pills, hover tooltips, live preview, toolbar badge/title, and JSON snapshots while keeping warning/critical alert logic tied to remaining allowance.
+- **Custom alert thresholds & live-updating color labels:** Added configurable **Warning at** (`0–95%`, default `30%`) and **Critical at** (`0–90%`, default `10%`, enforced `<= warningAt`, `0` = off) sliders with exact numeric inputs and double-click reset in **Settings → Colors**; color swatch labels dynamically show the active threshold (`Remaining ≤30%`, `Used ≥70%`, or `Off`).
+- **One-click Copy status, keyboard shortcuts & JSON draft summary:** Added a **Copy status** button (`C` shortcut) in Overview footer to copy a concise zero-secret quota summary, `1–5` keys to jump between Settings tabs, `Enter`/`Space` on focused page circles to pin hover details, and a live pre-flight summary when editing or pasting JSON in **Settings → Backup**.
+- **Color & responsive hardening:** Added `rgb(r, g, b)` parsing alongside `#RGB` / `#RRGGBB`, `Enter` commit on RGB channel inputs, automatic `aria-invalid` cleanup across resets/switches, and `320 px` responsive reflow across all English and Russian popup tabs.
+- **Validation:** `npm run check`, **193** automated unit/integration tests, `package.py` deterministic archive, and headless Chromium live QA at `400×600` and `320×568` (Dark/Light, EN/RU, `0 px` horizontal overflow).
+
 ## 1.9.2 — 2026-11-30
 
 - **Double-click slider reset & unbounded exact inputs:** Double-click any slider (Overview Circle size, Settings Geometry/Hover/App sliders, or RGB color channels) to snap it back to its default without debounce or `pointerup` save races, while preserving double-click text selection inside paired numeric fields and providing accessible per-parameter Reset (`↺`) buttons. Numeric fields now accept valid domain values beyond each slider rail's everyday range (e.g. diameter `20–400 px`, refresh `30–3600 s`, tooltip delay `0–10000 ms`) and dynamically extend the slider rail with an `Ext` indicator.

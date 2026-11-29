@@ -18,7 +18,7 @@ function publicState(){
 }
 function publish(force=false){
   if(stopped||!alive())return;
-  const state=publicState(),foreground=!document.hidden&&(document.hasFocus?.()??true),badge=C.badge(state).text;
+  const state=publicState(),foreground=!document.hidden&&(document.hasFocus?.()??true),badge=C.badge(state,Date.now(),cfg).text;
   if(!force&&lastPublished?.state===state&&lastPublished.foreground===foreground&&lastPublished.badge===badge)return;
   const publication={state,foreground,badge};lastPublished=publication;
   try{const pending=chrome.runtime.sendMessage({type:'limit-live-snapshot',state,foreground});pending?.catch(()=>{if(lastPublished===publication)lastPublished=null;});}catch{if(lastPublished===publication)lastPublished=null;}
@@ -122,14 +122,14 @@ function render(){
   setData(host,'theme',cfg.theme);setData(host,'collapsed',cfg.collapsed?'yes':'no');setData(host,'hidden',cfg.hidden?'yes':'no');setData(host,'layout',cfg.widgetLayout);
   css('--diameter',cfg.diameter+'px');
   if(cfg.hidden){lastLayoutKey='';hoverDetails?.hide();return;}
-  const state=publicState(),{primary}=C.selectWindows(state),model=UI.orbModel(state,cfg),mini=UI.secondaryOrbModel(state,cfg),dual=!!mini,colors=UI.effectiveColors(cfg);
+  const state=publicState(),{primary,secondary}=C.selectWindows(state),model=UI.orbModel(state,cfg),mini=UI.secondaryOrbModel(state,cfg),dual=!!mini,colors=UI.effectiveColors(cfg);
   const miniSize=UI.miniMetrics(cfg);
   const primaryTone=cfg.adaptiveColors&&primary?model.tone:'normal';
   const miniTone=cfg.adaptiveColors&&mini?mini.tone:'normal';
   setData(host,'dual',dual?'yes':'no');
   css('--orb-text',colors.percent);css('--orb-bg',colors.background+Math.round(cfg.backgroundOpacity*2.55).toString(16).padStart(2,'0'));
   css('--orb-ring',primary?UI.ringToneColor(primary.remaining,cfg,colors):colors.ring);
-  css('--mini-ring',mini?UI.ringToneColor(mini.progress,cfg,colors):colors.ring);
+  css('--mini-ring',mini&&secondary?UI.ringToneColor(secondary.remaining,cfg,colors):colors.ring);
   css('--orb-warning',colors.warning);css('--orb-critical',colors.critical);
   css('--orb-track',colors.track);css('--pill-bg',colors.pill);css('--pill-text',colors.pillText);css('--tip-bg',colors.tooltip);css('--tip-text',colors.tooltipText);css('--tip-border',colors.tooltipBorder);
   css('--tip-font',cfg.tooltipFontSize+'px');css('--tip-width',cfg.tooltipWidth+'px');
@@ -157,7 +157,7 @@ function render(){
     setText(refs.pillMini,`${mini.tag||mini.label} · ${mini.percent}${mini.stale?' · ?':''}`);
     pillMiniRing?.update(mini,{...cfg,ringWidth:miniSize.ringWidth});
   }
-  const layoutKey=`${cfg.diameter}:${cfg.collapsed}:${cfg.position}:${cfg.widgetLayout}:${dual}:${cfg.showPeriodTags}:${cfg.point?.x??''}:${cfg.point?.y??''}`;
+  const layoutKey=`${cfg.diameter}:${cfg.collapsed}:${cfg.position}:${cfg.widgetLayout}:${cfg.metric}:${dual}:${cfg.showPeriodTags}:${cfg.point?.x??''}:${cfg.point?.y??''}`;
   if(layoutKey!==lastLayoutKey){lastLayoutKey=layoutKey;layout?.update();}
   hoverDetails?.update();
 }

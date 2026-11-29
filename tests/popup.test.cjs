@@ -2,10 +2,11 @@ const {test}=require('node:test');const assert=require('node:assert/strict');con
 function popup(fail=false,initial,overviewState,{clipboardFails=false}={}){
  const elements=new Map(),saved=initial?{limitLiveSettings:initial}:{},writes=[],downloads=[],blobs=new Map(),events={},tabMessages=[];let changed,clipboardText='';
  const el=id=>{if(!elements.has(id))elements.set(id,{id,innerHTML:'',textContent:'',dataset:{},style:{setProperty(k,v){this[k]=v}},after(node){this.next=node},focus(){document.activeElement=this},select(){this.selected=true},scrollIntoView(){},click(){downloads.push({href:this.href,download:this.download})},remove(){},attrs:{},value:'',hidden:id==='prefs',disabled:false,min:'',max:'',setAttribute(k,v){this.attrs[k]=v},getAttribute(k){return this.attrs[k]},querySelector:()=>null});return elements.get(id)};
- const document={activeElement:null,documentElement:{dataset:{},lang:''},head:{appendChild(){}},body:{appendChild(){}},createElement:tag=>el(tag==='a'?'download-link':'style'),getElementById:el,addEventListener(k,f){this[k]=f},removeEventListener(k,f){if(this[k]===f)delete this[k]}};
+ const docListeners={};
+ const document={activeElement:null,documentElement:{dataset:{},lang:''},head:{appendChild(){}},body:{appendChild(){}},createElement:tag=>el(tag==='a'?'download-link':'style'),getElementById:el,addEventListener(k,f){(docListeners[k]??=new Set()).add(f);this[k]=e=>{for(const fn of [...docListeners[k]])fn(e);};},removeEventListener(k,f){docListeners[k]?.delete(f);}};
  const defaultState={status:'current',updatedAt:Date.now(),usage:{plan:'business',windows:[{kind:'weekly',remaining:73.4,used:26.6,seconds:604800,resetAt:Date.now()+3.5*86400000}],additional:[]}};
  const clipboard={writeText:async text=>{if(clipboardFails)throw Error('blocked');clipboardText=text;},readText:async()=>{if(clipboardFails)throw Error('blocked');return clipboardText;}};
- const ctx=vm.createContext({Date,Intl,Blob,URL:{createObjectURL:blob=>{const url='blob:test-'+blobs.size;blobs.set(url,blob);return url},revokeObjectURL(){}},navigator:{language:'ru',clipboard},document,setTimeout,clearTimeout,setInterval(){},addEventListener:(k,f)=>events[k]=f,chrome:{i18n:{getUILanguage:()=> 'ru'},runtime:{getManifest:()=>({version:'1.9.2'}),sendMessage:async()=>({tabId:1,state:overviewState===undefined?defaultState:overviewState})},tabs:{query:async()=>[{id:1}],sendMessage:async(tabId,msg)=>{tabMessages.push({tabId,msg});return {ok:true}}},action:{getUserSettings:async()=>({isOnToolbar:true})},storage:{local:{get:async key=>({[key]:saved[key]}),set:async values=>{writes.push(values);if(fail)throw Error('denied');for(const k of Object.keys(values)){const oldValue=saved[k];saved[k]=values[k];changed?.({[k]:{oldValue,newValue:values[k]}},'local')}},remove:async key=>{const oldValue=saved[key];delete saved[key];changed?.({[key]:{oldValue,newValue:undefined}},'local')}},onChanged:{addListener:f=>changed=f}}}});
+ const ctx=vm.createContext({Date,Intl,Blob,URL:{createObjectURL:blob=>{const url='blob:test-'+blobs.size;blobs.set(url,blob);return url},revokeObjectURL(){}},navigator:{language:'ru',clipboard},document,setTimeout,clearTimeout,setInterval(){},addEventListener:(k,f)=>events[k]=f,chrome:{i18n:{getUILanguage:()=> 'ru'},runtime:{getManifest:()=>({version:'1.9.3'}),sendMessage:async()=>({tabId:1,state:overviewState===undefined?defaultState:overviewState})},tabs:{query:async()=>[{id:1}],sendMessage:async(tabId,msg)=>{tabMessages.push({tabId,msg});return {ok:true}}},action:{getUserSettings:async()=>({isOnToolbar:true})},storage:{local:{get:async key=>({[key]:saved[key]}),set:async values=>{writes.push(values);if(fail)throw Error('denied');for(const k of Object.keys(values)){const oldValue=saved[k];saved[k]=values[k];changed?.({[k]:{oldValue,newValue:values[k]}},'local')}},remove:async key=>{const oldValue=saved[key];delete saved[key];changed?.({[key]:{oldValue,newValue:undefined}},'local')}},onChanged:{addListener:f=>changed=f}}}});
  for(const file of ['core.js','ui.js','color-editor.js','popup.js'])vm.runInContext(fs.readFileSync(__dirname+'/../extension/'+file,'utf8'),ctx);
  const settle=async()=>{for(let i=0;i<8;i++)await new Promise(r=>setImmediate(r))};return {elements,saved,settle,writes,document,ctx,downloads,blobs,events,tabMessages,getClipboard:()=>clipboardText,setClipboard:v=>{clipboardText=v}};
 }
@@ -46,7 +47,7 @@ test('manual sizing enforces genuine physical domain bounds while extending beyo
 
 test('English is the initial UI even in Russian Chrome and language changes apply without reopening',async()=>{const r=popup();await r.settle();assert.equal(r.document.documentElement.lang,'en');assert.match(r.elements.get('app').innerHTML,/Overview/);r.elements.get('settings').onclick();r.elements.get('pref_colorsGroup').onclick();await r.elements.get('language_ru').onclick();assert.equal(r.saved.limitLiveSettings.language,'ru');assert.equal(r.document.documentElement.lang,'ru');assert.match(r.elements.get('app').innerHTML,/Обзор/);assert.match(r.elements.get('meters').innerHTML,/73,4%/);assert.equal(r.elements.get('prefs').hidden,false);assert.equal(r.elements.get('colorsGroup').hidden,false);assert.equal(r.elements.get('geometryGroup').hidden,true);const reopened=popup(false,r.saved.limitLiveSettings);await reopened.settle();assert.equal(reopened.document.documentElement.lang,'ru')});
 test('overview and settings are separate keyboard-accessible views',async()=>{const r=popup();await r.settle();assert.equal(r.elements.get('overview').hidden,false);r.elements.get('overviewTab').onkeydown({key:'ArrowRight',preventDefault(){}});assert.equal(r.elements.get('overview').hidden,true);assert.equal(r.elements.get('prefsHolder').hidden,false);assert.equal(r.elements.get('settings').attrs['aria-selected'],'true');r.elements.get('settings').onkeydown({key:'Home',preventDefault(){}});assert.equal(r.elements.get('overview').hidden,false)});
-test('export downloads a versioned JSON with the latest pending edit and no account data',async()=>{const r=popup();await r.settle();r.elements.get('hex_ring').oninput({target:{value:'#123456'}});await r.elements.get('exportSettings').onclick();assert.equal(r.downloads.length,1);assert.equal(r.downloads[0].download,'ChatGPT-Limit-Live-settings-v1.9.2.json');const json=await r.blobs.get(r.downloads[0].href).text(),data=JSON.parse(json);assert.equal(data.settings.colorOverrides.ring,'#123456');assert.equal(data.settings.language,'en');assert.doesNotMatch(json,/accessToken|accountId|updatedAt|business/);assert.match(r.elements.get('backupStatus').textContent,/Export started/)});
+test('export downloads a versioned JSON with the latest pending edit and no account data',async()=>{const r=popup();await r.settle();r.elements.get('hex_ring').oninput({target:{value:'#123456'}});await r.elements.get('exportSettings').onclick();assert.equal(r.downloads.length,1);assert.equal(r.downloads[0].download,'ChatGPT-Limit-Live-settings-v1.9.3.json');const json=await r.blobs.get(r.downloads[0].href).text(),data=JSON.parse(json);assert.equal(data.settings.colorOverrides.ring,'#123456');assert.equal(data.settings.language,'en');assert.doesNotMatch(json,/accessToken|accountId|updatedAt|business/);assert.match(r.elements.get('backupStatus').textContent,/Export started/)});
 const importEvent=text=>({target:{files:[{size:Buffer.byteLength(text),text:async()=>text}],value:'settings.json'}});
 test('valid settings import applies all preferences and can be undone',async()=>{const r=popup();await r.settle();r.elements.get('settings').onclick();await r.elements.get('diameterNumber').onchange({target:{value:'80'}});const backup=r.ctx.LimitLiveCore.exportSettings({language:'ru',diameter:110,colorOverrides:{percent:'#abcdef'},hidden:true,point:{x:.2,y:.8}},'1.5.0');await r.elements.get('importFile').onchange(importEvent(JSON.stringify(backup)));assert.equal(r.saved.limitLiveSettings.diameter,110);assert.equal(r.saved.limitLiveSettings.hidden,true);assert.equal(r.saved.limitLiveSettings.colors.percent,'#abcdef');assert.equal(r.document.documentElement.lang,'ru');assert.match(r.elements.get('backupStatus').textContent,/импортированы/);assert.equal(r.elements.get('undoImport').hidden,false);await r.elements.get('undoImport').onclick();assert.equal(r.saved.limitLiveSettings.diameter,80);assert.equal(r.saved.limitLiveSettings.hidden,false);assert.equal(r.document.documentElement.lang,'en');assert.equal(r.elements.get('undoImport').hidden,true)});
 test('invalid or oversized import leaves preferences and current colors unchanged',async()=>{const r=popup();await r.settle();await r.elements.get('hex_ring').onchange({target:{value:'#123456'}});const before=JSON.stringify(r.saved.limitLiveSettings);await r.elements.get('importFile').onchange(importEvent('{bad'));assert.equal(JSON.stringify(r.saved.limitLiveSettings),before);assert.match(r.elements.get('error').textContent,/Could not import/);let read=false;await r.elements.get('importFile').onchange({target:{files:[{size:65537,text:async()=>{read=true;return '{}'}}]}});assert.equal(read,false);assert.equal(JSON.stringify(r.saved.limitLiveSettings),before)});
@@ -199,4 +200,62 @@ test('pacing insight renders cleanly, respects toggle, and manual refresh trigge
  assert.equal(r.tabMessages.length,1);assert.equal(r.tabMessages[0].msg.type,'limit-live-refresh');
  await r.elements.get('refreshNow').onclick();
  assert.equal(r.tabMessages.length,1);assert.match(r.elements.get('error').textContent,/5s/);
+});
+test('used metric mode, custom thresholds, coupled critical clamping, and 0/false preservation work cleanly',async()=>{
+ const r=popup();await r.settle();
+ r.elements.get('settings').onclick();
+ await r.elements.get('metric_used').onclick();
+ assert.equal(r.saved.limitLiveSettings.metric,'used');
+ assert.match(r.elements.get('meters').innerHTML,/26\.6%/);
+ assert.match(r.elements.get('colorLabel_warning').textContent,/Used ≥70%/);
+ await r.elements.get('warningAt').onchange({target:{value:'15'}});
+ const critEl=r.elements.get('criticalAt');critEl.value='20';
+ await critEl.onchange({target:critEl});
+ assert.match(r.elements.get('error').textContent,/0–15/);
+ assert.equal(critEl.attrs['aria-invalid'],'true');
+ await r.elements.get('reset_criticalAt').onclick();
+ assert.equal(critEl.attrs['aria-invalid'],'false');
+ await r.elements.get('warningAt').onchange({target:{value:'0'}});
+ assert.equal(r.saved.limitLiveSettings.warningAt,0);
+ assert.equal(r.saved.limitLiveSettings.criticalAt,0);
+ assert.match(r.elements.get('colorLabel_warning').textContent,/Off/);
+ await r.elements.get('warningAtRange').ondblclick();
+ assert.equal(r.saved.limitLiveSettings.warningAt,30);
+});
+test('color editor handles rgb() syntax, RGB Enter commit, aria-invalid cleanup, and narrow responsive CSS',async()=>{
+ const r=popup();await r.settle();
+ await r.elements.get('hex_ring').onchange({target:{value:'rgb(18, 52, 86)'}});
+ assert.equal(r.saved.limitLiveSettings.colorOverrides.ring,'#123456');
+ r.elements.get('color_ring').onclick();
+ const rNum=r.elements.get('colorRNumber');
+ rNum.value='300';
+ await rNum.onkeydown({key:'Enter',target:rNum,preventDefault(){}});
+ assert.equal(rNum.attrs['aria-invalid'],'true');
+ r.elements.get('color_percent').onclick();
+ assert.equal(rNum.attrs['aria-invalid'],'false');
+ rNum.value='128';
+ await rNum.onkeydown({key:'Enter',target:rNum,preventDefault(){}});
+ assert.equal(r.saved.limitLiveSettings.colorOverrides.percent,'#80f4f4');
+ const css=r.ctx.LimitLiveUI.styles;
+ assert.match(css,/@media\(max-width:360px\)/);
+ assert.match(css,/max-width:100vw/);
+});
+test('copy status button, C shortcut, 1-5 tab shortcuts, and live JSON summary preview work cleanly',async()=>{
+ const r=popup();await r.settle();
+ r.document.keydown({key:'c',target:{tagName:'BODY'},preventDefault(){}});
+ await r.settle();
+ assert.match(r.getClipboard(),/73\.4% remaining/);
+ assert.equal(r.elements.get('copyStatus').dataset.copied,'yes');
+ r.elements.get('settings').onclick();
+ r.document.keydown({key:'5',target:{tagName:'BODY'},preventDefault(){}});
+ assert.equal(r.elements.get('backupGroup').hidden,false);
+ r.elements.get('toggleJsonBox').onclick();
+ const box=r.elements.get('settingsJsonBox');
+ box.value='{invalid';box.oninput({target:box});
+ assert.equal(r.elements.get('jsonSummary').hidden,false);
+ assert.match(r.elements.get('jsonSummary').textContent,/valid Limit Live JSON/i);
+ box.value=JSON.stringify(r.ctx.LimitLiveCore.exportAppearance({diameter:124,metric:'used'},'1.9.3'));
+ box.oninput({target:box});
+ assert.match(r.elements.get('jsonSummary').textContent,/124 px/);
+ assert.match(r.elements.get('jsonSummary').textContent,/Used/);
 });

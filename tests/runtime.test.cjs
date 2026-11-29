@@ -151,3 +151,19 @@ test('shared cluster tooltip stays steady across orb focus transitions and perio
  await r.settings({showPeriodTags:false});
  assert.equal(r.els.get('orbMini').hidden,false);assert.equal(r.els.get('orbTag').hidden,true);assert.equal(r.els.get('orbMiniTag').hidden,true);
 });
+test('used metric mode, custom alert thresholds, and keyboard Enter tooltip pin work live on page',async()=>{
+ const r=runtime({fiveHourUsed:75});await r.settle();
+ await r.settings({metric:'used',warningAt:85,criticalAt:15});
+ assert.equal(r.els.get('orbPercent').textContent,'20%');
+ assert.equal(r.els.get('orbMiniPercent').textContent,'75%');
+ assert.equal(r.els.get('orb').dataset.tone,'warning');
+ assert.equal(r.els.get('orbMini').dataset.tone,'warning');
+ assert.equal(r.els.get('ringProgress').attrs['stroke-dashoffset'],'80');
+ r.els.get('orbCluster').keydown({key:'Enter',preventDefault(){}});
+ assert.equal(r.els.get('orbTooltip').hidden,false);
+ assert.match(r.els.get('orbTooltip').innerHTML,/20% <small>used<\/small>/);
+ r.els.get('orbCluster').keydown({key:'Enter',preventDefault(){}});
+ assert.equal(r.els.get('orbTooltip').hidden,true);
+ await r.settings({warningAt:0,criticalAt:0});
+ assert.equal(r.els.get('orb').dataset.tone,'normal');
+});

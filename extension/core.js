@@ -33,17 +33,24 @@ const DARK_COLORS={percent:'#f4f4f4',ring:'#ededed',background:'#181818',pill:'#
 const LIGHT_COLORS={percent:'#1f1f1f',ring:'#333333',background:'#ffffff',pill:'#f4f4f4',pillText:'#1f1f1f',tooltip:'#ffffff',tooltipText:'#1f1f1f',tooltipBorder:'#dcdcdc',track:'#e6e6e6',warning:'#926414',critical:'#b32947'};
 function color(value){
   if(typeof value!=='string')return null;
-  const hex=value.trim().toLowerCase();
-  if(/^#[0-9a-f]{6}$/.test(hex))return hex;
-  if(/^#[0-9a-f]{3}$/.test(hex))return '#'+hex.slice(1).split('').map(x=>x+x).join('');
+  const raw=value.trim().toLowerCase();
+  if(/^#[0-9a-f]{6}$/.test(raw))return raw;
+  if(/^#[0-9a-f]{3}$/.test(raw))return '#'+raw.slice(1).split('').map(x=>x+x).join('');
+  const rgb=raw.match(/^rgb\(\s*(\d{1,3})\s*(?:,|\s)\s*(\d{1,3})\s*(?:,|\s)\s*(\d{1,3})\s*\)$/);
+  if(rgb){
+    const parts=rgb.slice(1).map(Number);
+    if(parts.every(n=>Number.isInteger(n)&&n>=0&&n<=255))return '#'+parts.map(n=>n.toString(16).padStart(2,'0')).join('');
+  }
   return null;
 }
-const DEFAULTS={appearanceVersion:6,diameter:50,theme:'dark',language:'en',scale:1,position:'right',interval:30,collapsed:false,hidden:false,point:null,colorOverrides:{},ringWidth:5,numberScale:.34,decimals:1,backgroundOpacity:100,fontWeight:700,roundCaps:true,track:true,shadow:true,adaptiveColors:true,showFiveHour:true,showPeriodTags:true,showPacing:true,widgetLayout:'row',tooltip:true,tooltipDelay:250,tooltipFontSize:14,tooltipWidth:300};
+const DEFAULTS={appearanceVersion:6,diameter:50,theme:'dark',language:'en',scale:1,position:'right',interval:30,collapsed:false,hidden:false,point:null,colorOverrides:{},ringWidth:5,numberScale:.34,decimals:1,backgroundOpacity:100,fontWeight:700,roundCaps:true,track:true,shadow:true,adaptiveColors:true,warningAt:30,criticalAt:10,metric:'remaining',showFiveHour:true,showPeriodTags:true,showPacing:true,widgetLayout:'row',tooltip:true,tooltipDelay:250,tooltipFontSize:14,tooltipWidth:300};
 const NUMERIC_SPECS={
   diameter:{default:50,rail:[32,150],limits:[20,400],step:1,integer:true,unit:'px'},
   ringWidth:{default:5,rail:[1,12],limits:[.5,40],step:.5,integer:false,unit:'px'},
   numberScale:{default:34,rail:[22,48],limits:[10,75],step:1,integer:false,unit:'%',scale:100},
   backgroundOpacity:{default:100,rail:[0,100],limits:[0,100],step:1,integer:false,unit:'%'},
+  warningAt:{default:30,rail:[10,60],limits:[0,95],step:5,integer:true,unit:'%'},
+  criticalAt:{default:10,rail:[5,30],limits:[0,90],step:5,integer:true,unit:'%'},
   tooltipFontSize:{default:14,rail:[12,20],limits:[9,36],step:1,integer:true,unit:'px'},
   tooltipWidth:{default:300,rail:[240,420],limits:[160,720],step:10,integer:true,unit:'px'},
   tooltipDelay:{default:250,rail:[0,1500],limits:[0,10000],step:50,integer:true,unit:'ms'},
@@ -51,6 +58,7 @@ const NUMERIC_SPECS={
 };
 function effectiveDefault(key,input={}){
   if(key==='ringWidth'){const d=valid(input?.diameter)?Math.round(Math.max(20,Math.min(400,input.diameter))):DEFAULTS.diameter;return Math.min(DEFAULTS.ringWidth,Math.floor(d/4)/2);}
+  if(key==='criticalAt'){const w=valid(input?.warningAt)&&input.warningAt>=0&&input.warningAt<=95?Math.round(input.warningAt):DEFAULTS.warningAt;return Math.min(DEFAULTS.criticalAt,w);}
   return Object.prototype.hasOwnProperty.call(DEFAULTS,key)?DEFAULTS[key]:undefined;
 }
 function palette(theme,dark=true){return {...(theme==='light'||theme==='system'&&!dark?LIGHT_COLORS:DARK_COLORS)};}
@@ -69,21 +77,23 @@ function settings(input={}) {
   const source=s.colorOverrides&&typeof s.colorOverrides==='object'?s.colorOverrides:(s.colors&&typeof s.colors==='object'?s.colors:{});
   const colorOverrides={};for(const key of COLOR_KEYS){const value=color(source[key]);if(value)colorOverrides[key]=value;}
   const colors={...palette(theme),...colorOverrides};
+  const warningAt=Math.round(bounded('warningAt',0,95,30));
+  const criticalAt=Math.min(warningAt,Math.round(bounded('criticalAt',0,90,10)));
   return {appearanceVersion:6,diameter,theme,language:['en','ru','system'].includes(s.language)?s.language:'en',scale:[.9,1,1.1].includes(s.scale)?s.scale:1,position:['left','right'].includes(s.position)?s.position:'right',interval:Math.round(bounded('interval',30,3600,30)),collapsed:s.collapsed===true,hidden:s.hidden===true,point,
     colors,colorOverrides,ringWidth:Math.min(Math.floor(diameter/4)/2,oldAppearance&&s.ringWidth===3?5:bounded('ringWidth',.5,40,5)),numberScale:bounded('numberScale',.10,.75,.34),decimals:[0,1,2].includes(s.decimals)?s.decimals:1,
-    backgroundOpacity:bounded('backgroundOpacity',0,100,100),fontWeight:preBold&&(s.fontWeight===500||oldAppearance&&s.fontWeight===600)?700:[400,500,600,700].includes(s.fontWeight)?s.fontWeight:700,roundCaps:s.roundCaps!==false,track:oldAppearance||s.track!==false,shadow:oldAppearance||s.shadow!==false,adaptiveColors:preAdaptive||s.adaptiveColors!==false,showFiveHour:s.showFiveHour!==false,showPeriodTags:s.showPeriodTags!==false,showPacing:s.showPacing!==false,widgetLayout:['row','column'].includes(s.widgetLayout)?s.widgetLayout:'row',tooltip:s.tooltip!==false,tooltipDelay:Math.round(bounded('tooltipDelay',0,10000,250)),tooltipFontSize:Math.round(bounded('tooltipFontSize',9,36,14)),tooltipWidth:Math.round(bounded('tooltipWidth',160,720,300))};
+    backgroundOpacity:bounded('backgroundOpacity',0,100,100),fontWeight:preBold&&(s.fontWeight===500||oldAppearance&&s.fontWeight===600)?700:[400,500,600,700].includes(s.fontWeight)?s.fontWeight:700,roundCaps:s.roundCaps!==false,track:oldAppearance||s.track!==false,shadow:oldAppearance||s.shadow!==false,adaptiveColors:preAdaptive||s.adaptiveColors!==false,warningAt,criticalAt,metric:['remaining','used'].includes(s.metric)?s.metric:'remaining',showFiveHour:s.showFiveHour!==false,showPeriodTags:s.showPeriodTags!==false,showPacing:s.showPacing!==false,widgetLayout:['row','column'].includes(s.widgetLayout)?s.widgetLayout:'row',tooltip:s.tooltip!==false,tooltipDelay:Math.round(bounded('tooltipDelay',0,10000,250)),tooltipFontSize:Math.round(bounded('tooltipFontSize',9,36,14)),tooltipWidth:Math.round(bounded('tooltipWidth',160,720,300))};
 }
-function resetAppearance(input){const previous=settings(input);return settings({...previous,appearanceVersion:6,diameter:50,theme:'dark',scale:1,ringWidth:5,numberScale:.34,decimals:1,backgroundOpacity:100,fontWeight:700,roundCaps:true,track:true,shadow:true,adaptiveColors:true,showFiveHour:true,showPeriodTags:true,showPacing:true,widgetLayout:'row',tooltip:true,tooltipDelay:250,tooltipFontSize:14,tooltipWidth:300,colorOverrides:{}});}
+function resetAppearance(input){const previous=settings(input);return settings({...previous,appearanceVersion:6,diameter:50,theme:'dark',scale:1,ringWidth:5,numberScale:.34,decimals:1,backgroundOpacity:100,fontWeight:700,roundCaps:true,track:true,shadow:true,adaptiveColors:true,warningAt:30,criticalAt:10,metric:'remaining',showFiveHour:true,showPeriodTags:true,showPacing:true,widgetLayout:'row',tooltip:true,tooltipDelay:250,tooltipFontSize:14,tooltipWidth:300,colorOverrides:{}});}
 const BASE_SETTINGS_KEYS=['appearanceVersion','diameter','theme','language','scale','position','interval','collapsed','hidden','point','colorOverrides','ringWidth','numberScale','decimals','backgroundOpacity','fontWeight','roundCaps','track','shadow','adaptiveColors','tooltip','tooltipDelay','tooltipFontSize','tooltipWidth'];
-const SETTINGS_KEYS=[...BASE_SETTINGS_KEYS,'showFiveHour','showPeriodTags','showPacing','widgetLayout'];
-const APPEARANCE_KEYS=['appearanceVersion','diameter','theme','scale','ringWidth','numberScale','decimals','backgroundOpacity','fontWeight','roundCaps','track','shadow','adaptiveColors','showFiveHour','showPeriodTags','showPacing','widgetLayout','tooltip','tooltipDelay','tooltipFontSize','tooltipWidth','colorOverrides'];
+const SETTINGS_KEYS=[...BASE_SETTINGS_KEYS,'showFiveHour','showPeriodTags','showPacing','widgetLayout','warningAt','criticalAt','metric'];
+const APPEARANCE_KEYS=['appearanceVersion','diameter','theme','scale','ringWidth','numberScale','decimals','backgroundOpacity','fontWeight','roundCaps','track','shadow','adaptiveColors','warningAt','criticalAt','metric','showFiveHour','showPeriodTags','showPacing','widgetLayout','tooltip','tooltipDelay','tooltipFontSize','tooltipWidth','colorOverrides'];
 function exportSettings(input,extensionVersion=''){
   const cfg=settings(input);
   return {format:'chatgpt-limit-live-settings',version:1,extensionVersion:String(extensionVersion).slice(0,32),exportedAt:new Date().toISOString(),settings:Object.fromEntries(SETTINGS_KEYS.map(key=>[key,cfg[key]]))};
 }
 function exportAppearance(input,extensionVersion='',saveState='saved'){
   const cfg=settings(input);
-  return {format:'chatgpt-limit-live-appearance',version:1,scope:'appearance',extensionVersion:String(extensionVersion).slice(0,32),saveState:['idle','saving','saved','error'].includes(saveState)?saveState:'saved',exportedAt:new Date().toISOString(),units:{diameter:'px',ringWidth:'px',numberScale:'ratio',backgroundOpacity:'%',tooltipDelay:'ms',tooltipFontSize:'px',tooltipWidth:'px'},appearance:Object.fromEntries(APPEARANCE_KEYS.map(key=>[key,cfg[key]]))};
+  return {format:'chatgpt-limit-live-appearance',version:1,scope:'appearance',extensionVersion:String(extensionVersion).slice(0,32),saveState:['idle','saving','saved','error'].includes(saveState)?saveState:'saved',exportedAt:new Date().toISOString(),units:{diameter:'px',ringWidth:'px',numberScale:'ratio',backgroundOpacity:'%',warningAt:'%',criticalAt:'%',tooltipDelay:'ms',tooltipFontSize:'px',tooltipWidth:'px'},appearance:Object.fromEntries(APPEARANCE_KEYS.map(key=>[key,cfg[key]]))};
 }
 function validateConfigFields(s,required,allowed,fail){
   const object=value=>value&&typeof value==='object'&&!Array.isArray(value);
@@ -92,14 +102,18 @@ function validateConfigFields(s,required,allowed,fail){
   if(Object.prototype.hasOwnProperty.call(s,'language')&&!['en','ru','system'].includes(s.language))fail();
   if(Object.prototype.hasOwnProperty.call(s,'position')&&!['left','right'].includes(s.position))fail();
   if(!['dark','light','system'].includes(s.theme)||![.9,1,1.1].includes(s.scale)||![400,500,600,700].includes(s.fontWeight)||![0,1,2].includes(s.decimals))fail();
-  for(const [key,min,max,integer] of [['diameter',20,400,true],['interval',30,3600,true],['ringWidth',.5,40,false],['numberScale',.10,.75,false],['backgroundOpacity',0,100,false],['tooltipDelay',0,10000,true],['tooltipFontSize',9,36,true],['tooltipWidth',160,720,true]]){
+  for(const [key,min,max,integer] of [['diameter',20,400,true],['interval',30,3600,true],['ringWidth',.5,40,false],['numberScale',.10,.75,false],['backgroundOpacity',0,100,false],['warningAt',0,95,true],['criticalAt',0,90,true],['tooltipDelay',0,10000,true],['tooltipFontSize',9,36,true],['tooltipWidth',160,720,true]]){
     if(!Object.prototype.hasOwnProperty.call(s,key))continue;
     if(!valid(s[key])||s[key]<min||s[key]>max||integer&&!Number.isInteger(s[key]))fail();
   }
   if(s.ringWidth>Math.floor(s.diameter/4)/2)fail();
+  const warn=Object.prototype.hasOwnProperty.call(s,'warningAt')?s.warningAt:30;
+  const crit=Object.prototype.hasOwnProperty.call(s,'criticalAt')?s.criticalAt:Math.min(warn,10);
+  if(crit>warn)fail();
   for(const key of ['collapsed','hidden','roundCaps','track','shadow','adaptiveColors','tooltip','showFiveHour','showPeriodTags','showPacing']){
     if(Object.prototype.hasOwnProperty.call(s,key)&&typeof s[key]!=='boolean')fail();
   }
+  if(Object.prototype.hasOwnProperty.call(s,'metric')&&!['remaining','used'].includes(s.metric))fail();
   if(Object.prototype.hasOwnProperty.call(s,'widgetLayout')&&!['row','column'].includes(s.widgetLayout))fail();
   if(Object.prototype.hasOwnProperty.call(s,'point')&&s.point!==null&&(!object(s.point)||Object.keys(s.point).some(key=>!['x','y'].includes(key))||!valid(s.point.x)||!valid(s.point.y)||s.point.x<0||s.point.x>1||s.point.y<0||s.point.y>1))fail();
   if(!object(s.colorOverrides)||Object.keys(s.colorOverrides).some(key=>!COLOR_KEYS.includes(key)||!color(s.colorOverrides[key])))fail();
@@ -120,7 +134,7 @@ function importAppearance(text,currentCfg={}){
   let data;try{data=JSON.parse(text)}catch{fail()}
   const object=value=>value&&typeof value==='object'&&!Array.isArray(value);
   if(!object(data)||data.format!=='chatgpt-limit-live-appearance'||data.version!==1||!object(data.appearance))fail();
-  const a=data.appearance,required=APPEARANCE_KEYS.filter(key=>!['showPeriodTags','showPacing'].includes(key));
+  const a=data.appearance,required=APPEARANCE_KEYS.filter(key=>!['showPeriodTags','showPacing','warningAt','criticalAt','metric'].includes(key));
   validateConfigFields(a,required,APPEARANCE_KEYS,fail);
   return settings({...settings(currentCfg),...a,appearanceVersion:6});
 }
@@ -151,7 +165,14 @@ function selectWindows(state={}){
   const secondary=windows.find(w=>w!==primary&&w.kind==='fiveHour')||windows.find(w=>w!==primary)||null;
   return {primary,secondary};
 }
-function limitTone(remaining){return !valid(remaining)?'normal':remaining<=10?'critical':remaining<=30?'warning':'normal';}
+function limitTone(remaining,cfg={}){
+  if(!valid(remaining))return 'normal';
+  const warn=valid(cfg?.warningAt)&&cfg.warningAt>=0&&cfg.warningAt<=95?Math.round(cfg.warningAt):30;
+  const crit=valid(cfg?.criticalAt)&&cfg.criticalAt>=0&&cfg.criticalAt<=90?Math.min(warn,Math.round(cfg.criticalAt)):Math.min(warn,10);
+  if(crit>0&&remaining<=crit)return 'critical';
+  if(warn>0&&remaining<=warn)return 'warning';
+  return 'normal';
+}
 function contrast(foreground,background){
   const luminance=hex=>{const c=color(hex);if(!c)return 0;const rgb=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722;};
   const a=luminance(foreground),b=luminance(background);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
@@ -186,12 +207,15 @@ function snapshot(input={}) {
   const usage=windows.length?{plan:String(input.usage.plan||'').slice(0,40),windows,additional:(Array.isArray(input.usage.additional)?input.usage.additional:[]).slice(0,12).map(p=>({name:String(p.name||'').slice(0,80),windows:cleanRows(p.windows)})).filter(p=>p.windows.length),resets:safeResets}:null;
   return {status:statuses.includes(input.status)?input.status:'loading',usage,updatedAt:valid(input.updatedAt)&&input.updatedAt>0&&input.updatedAt<Date.now()+60000?input.updatedAt:0,interval:valid(input.interval)&&input.interval>=30&&input.interval<=3600?Math.round(input.interval):30};
 }
-function badge(state={},now=Date.now()) {
+function badge(state={},now=Date.now(),cfg={}) {
   const w=state.usage?.windows?.find(w=>w.kind==='weekly')||state.usage?.windows?.[0];
   const stale=!!w&&(state.status!=='current'||!state.updatedAt||now-state.updatedAt>Math.max((state.interval||30)*2500,90000)||state.usage.windows.some(row=>row.resetAt!==null&&row.resetAt<=now));
   if(!w)return {text:['loading','switching'].includes(state.status)?'…':'—',color:'#666666',stale:true};
   if(stale)return {text:'?',color:'#8a6117',stale:true};
-  return {text:w.remaining===100?'100%':w.remaining>0&&w.remaining<1?'<1%':Math.floor(w.remaining)+'%',color:w.remaining<=10?'#ad2944':w.remaining<=30?'#8a6117':'#333333',stale:false};
+  const usedMode=cfg?.metric==='used';
+  const val=usedMode?(valid(w.used)?w.used:Math.round((100-w.remaining)*1e6)/1e6):w.remaining;
+  const tone=cfg?.adaptiveColors===false?'normal':limitTone(w.remaining,cfg);
+  return {text:val===100?'100%':val>0&&val<1?'<1%':Math.floor(val)+'%',color:tone==='critical'?'#ad2944':tone==='warning'?'#8a6117':'#333333',stale:false};
 }
 function identity(s,hint) {
   const token=s?.accessToken||s?.access_token;
