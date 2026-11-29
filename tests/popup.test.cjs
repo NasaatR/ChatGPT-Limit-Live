@@ -55,3 +55,8 @@ test('appearance preview uses current data and updates with persisted color pref
  await r.elements.get('hex_ring').onchange({target:{value:'#123456'}});assert.match(r.elements.get('appearancePreview').innerHTML,/#123456/);
  await r.elements.get('modeIcon').onclick();assert.equal(r.elements.get('modeHint').hidden,false);
 });
+test('Enter on a short HEX input normalizes its displayed value',async()=>{
+ const r=popup();await r.settle();const input=r.elements.get('hex_percent');input.value='#abc';r.document.activeElement=input;
+ await input.onkeydown({key:'Enter',preventDefault(){}});
+ assert.equal(input.value,'#aabbcc');assert.equal(r.saved.limitLiveSettings.colorOverrides.percent,'#aabbcc');
+});

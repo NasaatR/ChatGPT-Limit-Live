@@ -20,7 +20,7 @@ function normalize(raw,now=Date.now()) {
       let resetAt=null;
       if(valid(w.reset_at)&&w.reset_at>0)resetAt=w.reset_at*1000;
       else if(valid(w.reset_after_seconds)&&w.reset_after_seconds>=0)resetAt=now+w.reset_after_seconds*1000;
-      return [{kind,seconds,remaining:100-used,used,resetAt}];
+      return [{kind,seconds,remaining:Math.round((100-used)*1e6)/1e6,used,resetAt}];
     }).sort((a,b)=>(b.seconds||0)-(a.seconds||0));
   }
   const main=windows(raw?.rate_limit);
@@ -105,7 +105,7 @@ function anchor(pixel,size,viewport) {const b=bounds(size,viewport);const clamp=
 function snapshot(input={}) {
   input=input&&typeof input==='object'?input:{};
   const statuses=['loading','switching','current','signedOut','forbidden','limited','unsupported','identity','offline'];
-  const cleanRows=rows=>(Array.isArray(rows)?rows:[]).slice(0,2).filter(w=>valid(w?.remaining)&&w.remaining>=0&&w.remaining<=100).map(w=>({kind:['weekly','fiveHour','other','unknown'].includes(w.kind)?w.kind:'unknown',seconds:valid(w.seconds)&&w.seconds>0?w.seconds:null,remaining:w.remaining,used:100-w.remaining,resetAt:valid(w.resetAt)&&w.resetAt>0?w.resetAt:null}));
+  const cleanRows=rows=>(Array.isArray(rows)?rows:[]).slice(0,2).filter(w=>valid(w?.remaining)&&w.remaining>=0&&w.remaining<=100).map(w=>({kind:['weekly','fiveHour','other','unknown'].includes(w.kind)?w.kind:'unknown',seconds:valid(w.seconds)&&w.seconds>0?w.seconds:null,remaining:w.remaining,used:Math.round((100-w.remaining)*1e6)/1e6,resetAt:valid(w.resetAt)&&w.resetAt>0?w.resetAt:null}));
   const windows=cleanRows(input.usage?.windows);
   const r=input.usage?.resets;
   const safeResets=r&&Number.isSafeInteger(r.available)&&r.available>=0&&r.available<=1000000?resetCredits({available_count:r.available,...(r.detailsKnown&&Array.isArray(r.details)?{credits:r.details.slice(0,20).map(c=>({status:'available',title:c?.title,expires_at:valid(c?.expiresAt)&&c.expiresAt>0&&c.expiresAt<8640000000000000?new Date(c.expiresAt).toISOString():null}))}:{})}):null;
@@ -132,11 +132,12 @@ function identity(s,hint) {
 class Monitor {
   constructor(io) {this.io=io;this.epoch=0;this.hint=null;this.user=null;this.key=null;this.failures=0;this.busy=null;this.controller=null;this.state={usage:null,status:'loading',updatedAt:0,retryAt:0,code:null};}
   emit(patch){Object.assign(this.state,patch);this.io.changed?.({...this.state});}
-  invalidate(hint=null) {this.epoch++;this.hint=hint;this.key=null;this.controller?.abort();this.emit({usage:null,status:'switching',updatedAt:0});}
+  invalidate(hint=null) {this.epoch++;this.hint=hint;this.key=null;this.busy=null;this.controller?.abort();this.emit({usage:null,status:'switching',updatedAt:0});}
   async refresh() {
     if(this.busy)return this.busy;
     if(Date.now()<this.state.retryAt)return;
-    this.busy=this.run().finally(()=>{this.busy=null;});return this.busy;
+    const work=this.run().finally(()=>{if(this.busy===work)this.busy=null;});
+    this.busy=work;return work;
   }
   async run() {
     const epoch=this.epoch;const controller=new AbortController();this.controller=controller;

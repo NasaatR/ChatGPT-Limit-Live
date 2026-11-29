@@ -66,10 +66,15 @@ function orbModel(state={},cfg={}){
 }
 // Current official Codex status destination; the former /codex/settings/usage is retired.
 const usageURL='https://chatgpt.com/settings/usage';
-const dateFormats=new Map();
+const dateFormats=new Map(),timeFormats=new Map();
 function dateTime(at){
   let formatter=dateFormats.get(language);
   if(!formatter){formatter=new Intl.DateTimeFormat(language,{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',timeZoneName:'short'});dateFormats.set(language,formatter);}
+  return formatter.format(at);
+}
+function shortTime(at){
+  let formatter=timeFormats.get(language);
+  if(!formatter){formatter=new Intl.DateTimeFormat(language,{hour:'2-digit',minute:'2-digit'});timeFormats.set(language,formatter);}
   return formatter.format(at);
 }
 function timeHTML(at){return `<time datetime="${new Date(at).toISOString()}">${esc(dateTime(at))}</time>`;}
@@ -100,7 +105,7 @@ function resetsHTML(resets,stale=false){
 }
 function tooltipHTML(state={}){
   const usage=state.usage,info=globalThis.LimitLiveCore.badge(state);
-  return `<div class="tip-heading"><strong>Work / Codex</strong><span>${esc(usage?.plan||'')}</span></div>${usage?usage.windows.map(w=>`<section class="tip-window"><div class="tip-line"><span>${esc(label(w))}</span><strong>${esc(percent(w.remaining))} <small>${t.remaining}</small></strong></div><div class="tip-reset"><span>${t.resetsIn}</span><strong>${esc(countdown(w.resetAt)||'—')}</strong></div>${w.resetAt?`<div class="tip-date">${timeHTML(w.resetAt)}</div>`:''}</section>`).join(''):`<p class="tip-empty">${esc(t[state.status]||t.empty)}</p>`}${usage?`<section class="tip-resets"><div class="tip-banked"><span>${t.bankedResets}</span><strong>${usage.resets?usage.resets.available:'—'}</strong></div>${!usage.resets?`<p class="tip-note">${t.resetUnknown}</p>`:usage.resets.available>0?resetCards(usage.resets,true):''}</section>`:''}${state.error?`<p class="tip-empty">${esc(state.error)}</p>`:''}<div class="tip-footer" data-stale="${info.stale?'yes':'no'}"><span>${esc(usage?(info.stale?t.stale:t.fresh):t[state.status]||t.empty)}</span><time>${state.updatedAt?esc(t.checked+' '+new Date(state.updatedAt).toLocaleTimeString(language,{hour:'2-digit',minute:'2-digit'})):''}</time></div>`;
+  return `<div class="tip-heading"><strong>Work / Codex</strong><span>${esc(usage?.plan||'')}</span></div>${usage?usage.windows.map(w=>`<section class="tip-window"><div class="tip-line"><span>${esc(label(w))}</span><strong>${esc(percent(w.remaining))} <small>${t.remaining}</small></strong></div><div class="tip-reset"><span>${t.resetsIn}</span><strong>${esc(countdown(w.resetAt)||'—')}</strong></div>${w.resetAt?`<div class="tip-date">${timeHTML(w.resetAt)}</div>`:''}</section>`).join(''):`<p class="tip-empty">${esc(t[state.status]||t.empty)}</p>`}${usage?`<section class="tip-resets"><div class="tip-banked"><span>${t.bankedResets}</span><strong>${usage.resets?usage.resets.available:'—'}</strong></div>${!usage.resets?`<p class="tip-note">${t.resetUnknown}</p>`:usage.resets.available>0?resetCards(usage.resets,true):''}</section>`:''}${state.error?`<p class="tip-empty">${esc(state.error)}</p>`:''}<div class="tip-footer" data-stale="${info.stale?'yes':'no'}"><span>${esc(usage?(info.stale?t.stale:t.fresh):t[state.status]||t.empty)}</span><time>${state.updatedAt?esc(t.checked+' '+shortTime(state.updatedAt)):''}</time></div>`;
 }
 const styles=`
 :host{all:initial}

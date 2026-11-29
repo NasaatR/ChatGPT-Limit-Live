@@ -10,7 +10,7 @@ class ColorEditor {
       const input=this.q('hex_'+key);
       input.oninput=e=>{if(/^#[0-9a-f]{6}$/i.test(e.target.value))return this.commit(key,e.target.value,120);};
       input.onchange=e=>{const result=this.commit(key,e.target.value);if(C.color(e.target.value))e.target.value=C.color(e.target.value);return result;};
-      input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(C.color(input.value)){this.commit(key,input.value);return this.close();}}};
+      input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();const normalized=C.color(input.value);if(normalized){input.value=normalized;this.commit(key,normalized);return this.close();}}};
     }
     for(const [i,channel] of ['R','G','B'].entries()){
       const input=this.q('color'+channel);

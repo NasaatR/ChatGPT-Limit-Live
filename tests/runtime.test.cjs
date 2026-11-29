@@ -73,3 +73,10 @@ test('spoofed native hints cannot supply percentages or bypass error backoff',as
  const r=runtime({failure:429});await r.settle();for(let i=0;i<20;i++)r.message({type:'reset',value:{remaining:100}});await r.advance(5000);
  assert.equal(r.requests.filter(x=>x.url?.endsWith('/wham/usage')).length,1);assert.doesNotMatch(r.els.get('orbPercent').textContent,/100%/);
 });
+test('keyboard tooltip dismissal with Escape resets after focus leaves so it can reopen',async()=>{
+ const r=runtime();await r.settle();r.els.get('orb').focusin();await r.advance(250);
+ assert.equal(r.els.get('orbTooltip').hidden,false);
+ r.context.document.createElement().keydown({key:'Escape'});assert.equal(r.els.get('orbTooltip').hidden,true);
+ r.els.get('orb').focusout();await r.advance(150);
+ r.els.get('orb').focusin();await r.advance(250);assert.equal(r.els.get('orbTooltip').hidden,false);
+});

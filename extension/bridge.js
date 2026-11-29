@@ -21,7 +21,7 @@
       session=url.origin===location.origin&&url.pathname==='/api/auth/session';
     } catch {}
     // Preserve the original promise and streaming response without cloning/reading it.
-    const result=Reflect.apply(original,this,[input,init]);
+    const result=Reflect.apply(original,this,arguments);
     if(activity||session||reset)result.then(response=>{
       if(reset&&response.ok&&Date.now()-lastReset>3000){lastReset=Date.now();emit('reset');}
       if(session){emit('session');return;}

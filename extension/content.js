@@ -3,7 +3,7 @@
 const C=globalThis.LimitLiveCore;
 const UI=globalThis.LimitLiveUI;
 const t=UI.t;
-let cfg=C.settings(),stopped=false,pollTimer,eventTimer,tickTimer,generationTimer,observer,wasGenerating=false,storageError='',lastAttempt=0;
+let cfg=C.settings(),stopped=false,pollTimer,eventTimer,tickTimer,generationTimer,observer,wasGenerating=false,storageError=false,lastAttempt=0;
 let root,host,layout,hoverDetails,pillRing,refs={};
 const styleCache={};
 function css(key,value){if(styleCache[key]===value)return;styleCache[key]=value;host.style.setProperty(key,value);}
@@ -24,16 +24,24 @@ function publish(force=false){
   try{const pending=chrome.runtime.sendMessage({type:'limit-live-snapshot',state,foreground});pending?.catch(()=>{if(lastPublished===publication)lastPublished=null;});}catch{if(lastPublished===publication)lastPublished=null;}
 }
 const alive=()=>{try{return !!chrome.runtime.id}catch{return false}};
-function stop(){stopped=true;clearTimeout(pollTimer);clearTimeout(eventTimer);clearInterval(tickTimer);clearTimeout(generationTimer);observer?.disconnect();layout?.destroy();hoverDetails?.destroy();pillRing?.destroy();monitor.invalidate();if(refs.orb)refs.orb.title=t.update;}
+function stop(){
+  stopped=true;clearTimeout(pollTimer);clearTimeout(eventTimer);clearInterval(tickTimer);clearTimeout(generationTimer);
+  eventTimer=null;observer?.disconnect();layout?.destroy();hoverDetails?.destroy();pillRing?.destroy();monitor.invalidate();
+  window.removeEventListener?.('message',onMessage);document.removeEventListener?.('visibilitychange',onVisibility);
+  window.removeEventListener?.('focus',onFocus);window.removeEventListener?.('online',onOnline);window.removeEventListener?.('offline',onOffline);
+  window.removeEventListener?.('pageshow',onPageShow);window.removeEventListener?.('pagehide',onPageHide);
+  colorScheme?.removeEventListener?.('change',onSchemeChange);
+  if(refs.orb)refs.orb.title=t.update;
+}
 async function get(key){try{return(await chrome.storage.local.get(key))[key]}catch{return undefined}}
-async function save(){try{await chrome.storage.local.set({limitLiveSettings:cfg});storageError='';}catch{storageError=true;if(cfg.hidden)cfg.hidden=false;}render();publish();}
+async function save(){try{await chrome.storage.local.set({limitLiveSettings:cfg});storageError=false;}catch{storageError=true;if(cfg.hidden)cfg.hidden=false;}render();publish();}
 async function json(path,headers={},signal,timeoutMs=12000){
   if(!['/api/auth/session','/backend-api/wham/usage','/backend-api/wham/rate-limit-reset-credits'].includes(path))throw new Error('Blocked endpoint');
   const timeout=AbortSignal.timeout(timeoutMs);
   const joined=new AbortController();const abort=()=>joined.abort();signal?.addEventListener('abort',abort,{once:true});timeout.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
   try {
     const response=await fetch('https://chatgpt.com'+path,{method:'GET',credentials:'include',cache:'no-store',redirect:'error',headers:{accept:'application/json',...headers},signal:joined.signal});
-    if(!response.ok){const value=response.headers.get('retry-after');const seconds=Number(value);const retryAfter=value?(Number.isFinite(seconds)?seconds*1000:Date.parse(value)-Date.now()):0;throw Object.assign(new Error('Usage HTTP error'),{status:response.status,retryAfter});}
+    if(!response.ok){const value=response.headers.get('retry-after');const seconds=Number(value);const parsed=value?(Number.isFinite(seconds)?seconds*1000:Date.parse(value)-Date.now()):0;const retryAfter=Number.isFinite(parsed)&&parsed>0?parsed:0;throw Object.assign(new Error('Usage HTTP error'),{status:response.status,retryAfter});}
     if(!response.headers.get('content-type')?.includes('application/json'))throw Object.assign(new Error('Unexpected format'),{code:'schema'});
     return await response.json();
   } finally {signal?.removeEventListener('abort',abort);timeout.removeEventListener('abort',abort);}
@@ -56,8 +64,9 @@ async function usage(auth,signal){
     if(normalized.resets?.available>0){
       let previous=null;try{previous=C.normalize(cached?.raw).resets}catch{}
       // Recheck once when a cached credit reaches its expiry, even if the count lags.
-      const crossedExpiry=previous?.details.some(c=>c.expiresAt>cached.resetsCheckedAt&&c.expiresAt<=at);
-      if(!resetPending&&cached?.resetsCheckedAt<=at&&at-cached.resetsCheckedAt<300000&&!crossedExpiry&&previous?.available===normalized.resets.available){
+      const checkedAt=typeof cached?.resetsCheckedAt==='number'?cached.resetsCheckedAt:0;
+      const crossedExpiry=previous?.details.some(c=>c.expiresAt!==null&&c.expiresAt>checkedAt&&c.expiresAt<=at);
+      if(!resetPending&&checkedAt>0&&checkedAt<=at&&at-checkedAt<300000&&!crossedExpiry&&previous?.available===normalized.resets.available){
         resetsCheckedAt=cached.resetsCheckedAt;
         if(previous.detailsKnown)normalized.resets=previous;
       }else{
@@ -128,24 +137,34 @@ function mount(){
   }
   document.documentElement.appendChild(host);render();
 }
-window.addEventListener('message',event=>{
-  if(event.source!==window||event.origin!=='https://chatgpt.com'||event.data?.source!=='limit-live-v1')return;
+function onMessage(event){
+  if(stopped||event.source!==window||event.origin!=='https://chatgpt.com'||event.data?.source!=='limit-live-v1')return;
   const {type,value}=event.data;
   if(type==='context'&&typeof value==='string'&&/^[\w-]{1,128}$/.test(value)&&monitor.hint!==value){monitor.invalidate(value);request(0)}
   else if(type==='session'){monitor.invalidate(monitor.hint);request(0)}
   else if(type==='activity')request(3000);
   // A native reset completion is only a refresh hint. Percentages still come from our GET.
   else if(type==='reset'){nativeResetRevision++;request(0);}
-});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)request(0);publish(true);schedule()});
-window.addEventListener('focus',()=>{request(0);publish(true)});window.addEventListener('online',()=>request(0));window.addEventListener('offline',()=>{monitor.emit({status:'offline'});schedule()});
-window.addEventListener('pageshow',()=>request(0));window.addEventListener('pagehide',()=>{clearTimeout(pollTimer);clearTimeout(eventTimer);eventTimer=null});
+}
+const onVisibility=()=>{if(stopped)return;if(!document.hidden)request(0);publish(true);schedule()};
+const onFocus=()=>{if(stopped)return;request(0);publish(true)};
+const onOnline=()=>{if(!stopped)request(0)};
+const onOffline=()=>{if(stopped)return;monitor.emit({status:'offline'});schedule()};
+const onPageShow=()=>{if(!stopped)request(0)};
+const onPageHide=()=>{clearTimeout(pollTimer);clearTimeout(eventTimer);eventTimer=null};
+const onSchemeChange=()=>{if(!stopped)render()};
+window.addEventListener('message',onMessage);
+document.addEventListener('visibilitychange',onVisibility);
+window.addEventListener('focus',onFocus);window.addEventListener('online',onOnline);window.addEventListener('offline',onOffline);
+window.addEventListener('pageshow',onPageShow);window.addEventListener('pagehide',onPageHide);
 chrome.runtime.onMessage.addListener((message,_sender,respond)=>{
+  if(stopped)return;
   if(message?.type==='limit-live-state'){respond(publicState());}
   if(message?.type==='limit-live-settings'){setMode('panel');respond({ok:true})}
 });
-chrome.storage.onChanged.addListener((changes,area)=>{if(area==='local'&&changes.limitLiveSettings){cfg=C.settings(changes.limitLiveSettings.newValue);render();publish();schedule()}});
-globalThis.matchMedia?.('(prefers-color-scheme: dark)')?.addEventListener?.('change',()=>render());
+chrome.storage.onChanged.addListener((changes,area)=>{if(!stopped&&area==='local'&&changes.limitLiveSettings){cfg=C.settings(changes.limitLiveSettings.newValue);render();publish();schedule()}});
+const colorScheme=globalThis.matchMedia?.('(prefers-color-scheme: dark)');
+colorScheme?.addEventListener?.('change',onSchemeChange);
 (async()=>{
   cfg=C.settings(await get('limitLiveSettings'));UI.setLanguage(cfg.language);mount();
   observer=new MutationObserver(()=>{

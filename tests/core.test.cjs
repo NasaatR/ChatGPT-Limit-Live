@@ -21,3 +21,12 @@ test('429 respects retry-after, activity does not bypass it',async()=>{let count
 test('account context falls back to the session token account claim',()=>{const claims=Buffer.from(JSON.stringify({'https://api.openai.com/auth':{chatgpt_account_id:'token-account'}})).toString('base64url');const a=C.identity({user:{id:'u1'},accessToken:'x.'+claims+'.x'});assert.equal(a.account,'token-account')});
 test('malformed token does not invent an account',()=>assert.throws(()=>C.identity({user:{id:'u1'},accessToken:'bad'}),e=>e.code==='identity'));
 test('workspace hint overrides default session account',()=>assert.equal(C.identity(session(),'workspace').account,'workspace'));
+test('refresh right after invalidate starts a new request instead of reusing the aborted one',async()=>{
+  let releaseOld,calls=0;const gate=new Promise(r=>releaseOld=r);
+  const e=new C.Monitor({session:async()=>session('u1','a1'),usage:async auth=>{calls++;if(auth.account==='a1'){await gate;return usage(window(604800,80));}return usage(window(604800,15));}});
+  const first=e.refresh();await new Promise(r=>setImmediate(r));
+  e.invalidate('a2');const second=e.refresh();await second;
+  assert.equal(calls,2);assert.equal(e.state.status,'current');assert.equal(e.state.usage.windows[0].remaining,85);
+  releaseOld();await first;assert.equal(e.state.usage.windows[0].remaining,85);
+});
+test('fractional subtraction avoids floating-point drift',()=>{const r=C.normalize(usage(window(604800,66.7)));assert.equal(r.windows[0].remaining,33.3);assert.equal(C.snapshot({status:'current',usage:r,updatedAt:Date.now()}).usage.windows[0].used,66.7)});

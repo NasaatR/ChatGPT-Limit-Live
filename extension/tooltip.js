@@ -8,7 +8,7 @@ class HoverDetails {
       target.addEventListener('pointerenter',()=>{this.hovered=true;this.dismissed=false;this.active=target;this.schedule()});
       target.addEventListener('pointerleave',()=>{this.hovered=false;this.dismissed=false;this.scheduleHide()});
       target.addEventListener('focusin',()=>{this.active=target;this.schedule()});
-      target.addEventListener('focusout',()=>this.scheduleHide());
+      target.addEventListener('focusout',()=>{this.dismissed=false;this.scheduleHide()});
       target.addEventListener('pointerdown',()=>this.hide());
       target.addEventListener('pointerup',()=>{if(this.hovered)this.schedule()});
     }

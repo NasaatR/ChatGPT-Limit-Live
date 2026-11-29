@@ -109,8 +109,8 @@ function bind(){
   q('exportSettings').onclick=exportFile;q('importSettings').onclick=()=>q('importFile').click();q('importFile').onchange=importFile;
   q('undoImport').onclick=async()=>{if(!undoSettings)return;if(await persist(undoSettings)){undoSettings=null;backupState='importUndone';render();}};
 }
-let isPinned=true;
-globalThis.addEventListener?.('pagehide',flushAll);
-async function refresh(){try{const [tab]=await chrome.tabs.query({active:true,currentWindow:true});const data=await chrome.runtime.sendMessage({type:'limit-live-overview',activeTabId:tab?.id});state=data?.state||null;render();}catch{state=null;render();}}
-chrome.storage.onChanged.addListener((changes,area)=>{if(area==='local'&&changes.limitLiveSettings&&!saving&&saveTimer===null){cfg=C.settings(changes.limitLiveSettings.newValue);savedCfg=cfg;render()}});
-(async()=>{try{cfg=C.settings((await chrome.storage.local.get('limitLiveSettings')).limitLiveSettings);savedCfg=cfg;}catch{}render();refresh();try{isPinned=!!(await chrome.action.getUserSettings()).isOnToolbar;render()}catch{}setInterval(refresh,3000)})();
+let isPinned=true,refreshing=false,refreshTimer=null;
+globalThis.addEventListener?.('pagehide',()=>{if(refreshTimer!==null&&typeof clearInterval==='function'){clearInterval(refreshTimer);refreshTimer=null;}flushAll();});
+async function refresh(){if(refreshing)return;refreshing=true;try{const [tab]=await chrome.tabs.query({active:true,currentWindow:true});const data=await chrome.runtime.sendMessage({type:'limit-live-overview',activeTabId:tab?.id});state=data?.state||null;render();}catch{state=null;render();}finally{refreshing=false;}}
+chrome.storage.onChanged.addListener((changes,area)=>{if(area==='local'&&changes.limitLiveSettings&&!saving&&saveTimer===null&&sizeTimer===null){cfg=C.settings(changes.limitLiveSettings.newValue);savedCfg=cfg;render()}});
+(async()=>{try{cfg=C.settings((await chrome.storage.local.get('limitLiveSettings')).limitLiveSettings);savedCfg=cfg;}catch{}render();refresh();try{isPinned=!!(await chrome.action.getUserSettings()).isOnToolbar;render()}catch{}refreshTimer=setInterval(refresh,3000)})();
