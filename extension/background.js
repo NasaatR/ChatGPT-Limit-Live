@@ -21,13 +21,15 @@ async function load(){
 }
 async function store(data){await chrome.storage.session.set({[KEY]:data});}
 async function paint(state={},tabId){
-  const badge=C.badge(state);const w=state.usage?.windows?.find(w=>w.kind==='weekly')||state.usage?.windows?.[0];
+  const badge=C.badge(state),{primary:w,secondary}=C.selectWindows(state);
   const locale=ru?'ru':'en';
   let nf=numberFormats.get(locale);if(!nf){nf=new Intl.NumberFormat(locale,{maximumFractionDigits:1});numberFormats.set(locale,nf);}
   let tf=timeFormats.get(locale);if(!tf){tf=new Intl.DateTimeFormat(locale,{hour:'2-digit',minute:'2-digit'});timeFormats.set(locale,tf);}
   const exact=w?nf.format(w.remaining)+'%':'';
+  const shortLabel=row=>row.kind==='fiveHour'?(ru?'5ч':'5h'):row.kind==='weekly'?(ru?'7д':'7d'):row.seconds?`${Math.round(row.seconds/3600)}${ru?'ч':'h'}`:'';
+  const extra=secondary?` · ${shortLabel(secondary)} ${nf.format(secondary.remaining)}%`:'';
   const time=state.updatedAt?tf.format(state.updatedAt):'';
-  const title=w?`Limit Live · ${ru?'осталось':'remaining'} ${exact}${badge.stale?' · '+(ru?'данные устарели':'stale data'):''}\nWork / Codex · ${time}`:`Limit Live · ${ru?'открой ChatGPT для обновления лимитов':'open ChatGPT to update allowance'}`;
+  const title=w?`Limit Live · ${ru?'осталось':'remaining'} ${exact}${extra}${badge.stale?' · '+(ru?'данные устарели':'stale data'):''}\nWork / Codex · ${time}`:`Limit Live · ${ru?'открой ChatGPT для обновления лимитов':'open ChatGPT to update allowance'}`;
   const key=tabId??'global',signature=JSON.stringify([badge.text,badge.color,title]);
   if(painted.get(key)===signature)return;
   const target=tabId===undefined?{}:{tabId};

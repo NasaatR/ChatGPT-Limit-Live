@@ -28,3 +28,10 @@ test('toolbar title respects saved language setting and updates on language chan
   await new Promise(r=>setImmediate(r));await new Promise(r=>setImmediate(r));
   assert.match(titles.global,/осталось/);
 });
+test('toolbar title displays both weekly and five-hour remaining percentages when available',async()=>{
+  const r=worker();
+  const dual={status:'current',updatedAt:Date.now(),usage:{plan:'business',windows:[{kind:'weekly',seconds:604800,remaining:81,resetAt:Date.now()+86400000},{kind:'fiveHour',seconds:18000,remaining:24,resetAt:Date.now()+7200000}],additional:[]}};
+  await r.send({type:'limit-live-snapshot',state:dual,foreground:true});
+  assert.equal(r.badges.global,'81%');
+  assert.match(r.titles.global,/81%/);assert.match(r.titles.global,/5ч 24%|5h 24%/);
+});

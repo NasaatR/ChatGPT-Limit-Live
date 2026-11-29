@@ -25,7 +25,9 @@ test('hover includes full banked reset expiration separately from the next allow
  const at=Date.now()+86400000,u=ui(),html=u.tooltipHTML(withResets({available:1,detailsKnown:true,details:[{title:'Full reset',expiresAt:at}]}));
  assert.match(html,/Refreshes in/);assert.match(html,/Saved resets/);assert.match(html,/Full reset/);assert.match(html,/Expires in/);
  assert.ok(html.includes(`datetime="${new Date(at).toISOString()}"`));assert.match(html,new RegExp(String(new Date(at).getFullYear())));
- assert.doesNotMatch(html,/<a|<button|<details/);
+ assert.doesNotMatch(html,/<button|<details/);
+ assert.match(html,/class="tip-usage" href="https:\/\/chatgpt\.com\/settings\/usage"/);
+ assert.match(html,/class="tip-bar-fill" style="width:58%"/);
  u.setLanguage('ru');const ru=u.tooltipHTML(withResets({available:1,detailsKnown:true,details:[{title:'Full reset',expiresAt:at}]}));assert.match(ru,/Срок истечёт через/);assert.doesNotMatch(ru,/Последний сброс аккаунта/);
 });
 test('identical reset offers share a row and earliest expiry is shown first without mutating data',()=>{

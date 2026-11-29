@@ -1,20 +1,20 @@
 // Chrome and the DOM are mocked at the integration boundary; production scripts run unchanged.
 const {test}=require('node:test');const assert=require('node:assert/strict');const vm=require('node:vm');const fs=require('node:fs');const {webcrypto}=require('node:crypto');
-function runtime({failure=0,storageFails=false,resetCount,detailsFailure=0,resetExpiry}={}){
+function runtime({failure=0,storageFails=false,resetCount,detailsFailure=0,resetExpiry,fiveHourUsed=null}={}){
  let now=1800000000000,account='a1',user='u1',used=20,stops=false,next=0;const timers=new Map(),els=new Map(),listeners={},storage={},requests=[];let observer,changed;
  const element=id=>{if(!els.has(id))els.set(id,{textContent:'',innerHTML:'',dataset:{},value:'',hidden:false,attrs:{},setAttribute(k,v){this.attrs[k]=v},addEventListener(k,v){this[k]=v},getBoundingClientRect(){return {left:488,top:348,width:300,height:240}},style:{setProperty(k,v){this[k]=v},getPropertyValue(k){return this[k]||''}}});return els.get(id)};
  const root={getElementById:element,innerHTML:''};const host={...element('host'),isConnected:false,attachShadow:()=>root};
  class FakeDate extends Date {constructor(...args){super(...(args.length?args:[now]))}static now(){return now}}
- const doc={hidden:false,documentElement:{appendChild(){host.isConnected=true}},createElement:()=>host,querySelector:()=>stops?{}:null,addEventListener:(k,f)=>listeners[k]=f};
+ const doc={hidden:false,documentElement:{appendChild(){host.isConnected=true}},createElement:()=>host,querySelector:()=>stops?{}:null,addEventListener:(k,f)=>listeners[k]=f,removeEventListener:(k,f)=>{if(listeners[k]===f)delete listeners[k]}};
  const context=vm.createContext({console,innerWidth:800,innerHeight:600,Date:FakeDate,URL,Request,Headers,AbortController,AbortSignal,DOMException,TextEncoder,crypto:{subtle:{digest:async(_algorithm,bytes)=>require('node:crypto').createHash('sha256').update(bytes).digest()}},Intl,atob,location:{origin:'https://chatgpt.com',href:'https://chatgpt.com/'},navigator:{language:'ru',onLine:true,locks:{request:async(_a,_b,f)=>f()}},document:doc,
  MutationObserver:class{constructor(f){observer=f}observe(){}disconnect(){}},
  setTimeout:(fn,ms)=>{timers.set(++next,{fn,at:now+ms});return next},clearTimeout:id=>timers.delete(id),setInterval:(fn,ms)=>{timers.set(++next,{fn,at:now+ms,interval:ms});return next},clearInterval:id=>timers.delete(id),
  chrome:{i18n:{getUILanguage:()=> 'ru'},runtime:{id:'test',sendMessage:async message=>{requests.push({message});return {ok:true}},onMessage:{addListener:f=>listeners.chromeMessage=f}},storage:{local:{get:async key=>({[key]:storage[key]}),set:async obj=>{if(storageFails)throw Error('denied');const changes={};for(const [key,value]of Object.entries(obj)){changes[key]={oldValue:storage[key],newValue:structuredClone(value)};}Object.assign(storage,structuredClone(obj));changed?.(changes,'local');}},onChanged:{addListener:f=>changed=f}}},
- fetch:async(url,init)=>{requests.push({url,headers:init.headers,method:init.method});const details=url.endsWith('/rate-limit-reset-credits');const session=url.endsWith('/api/auth/session');return {ok:session||!(details?detailsFailure:failure),status:session?200:details?detailsFailure:failure,headers:new Headers({'content-type':'application/json','retry-after':'120'}),json:async()=>details?{available_count:resetCount,credits:[{id:'private-credit-id',status:'available',title:'Full reset',expires_at:new Date(resetExpiry??now+86400000).toISOString()}]}:session?{user:{id:user},account:{id:account},accessToken:'private-test-token'}:{plan_type:'business',rate_limit_reset_credits:resetCount===undefined?undefined:{available_count:resetCount},rate_limit:{primary_window:{used_percent:used,limit_window_seconds:604800,reset_at:now/1000+86400},secondary_window:null}}};}
+ fetch:async(url,init)=>{requests.push({url,headers:init.headers,method:init.method});const details=url.endsWith('/rate-limit-reset-credits');const session=url.endsWith('/api/auth/session');return {ok:session||!(details?detailsFailure:failure),status:session?200:details?detailsFailure:failure,headers:new Headers({'content-type':'application/json','retry-after':'120'}),json:async()=>details?{available_count:resetCount,credits:[{id:'private-credit-id',status:'available',title:'Full reset',expires_at:new Date(resetExpiry??now+86400000).toISOString()}]}:session?{user:{id:user},account:{id:account},accessToken:'private-test-token'}:{plan_type:'business',rate_limit_reset_credits:resetCount===undefined?undefined:{available_count:resetCount},rate_limit:{primary_window:{used_percent:used,limit_window_seconds:604800,reset_at:now/1000+86400},secondary_window:fiveHourUsed===null?null:{used_percent:fiveHourUsed,limit_window_seconds:18000,reset_at:now/1000+7200}}}};}
  });context.window=context;context.addEventListener=(k,f)=>listeners[k]=f;context.postMessage=()=>{};
  for(const path of ['core.js','ui.js','layout.js','pill.js','tooltip.js','content.js'])vm.runInContext(fs.readFileSync(__dirname+'/../extension/'+path,'utf8'),context,{filename:path});
  const settle=async()=>{for(let i=0;i<12;i++)await new Promise(r=>setImmediate(r))};
- return {els,root,storage,requests,context,settle,settings:async patch=>{await context.chrome.storage.local.set({limitLiveSettings:context.LimitLiveCore.settings({...storage.limitLiveSettings,...patch})});await settle()},resetCount:v=>resetCount=v,set:(a,u,v)=>{account=a;user=u;used=v},failure:v=>failure=v,async advance(ms){now+=ms;for(const [id,t] of [...timers])if(t.at<=now){timers.delete(id);t.fn();if(t.interval)timers.set(id,{...t,at:now+t.interval})}await settle()},message(data){context.__deliver=listeners.message;context.__message={source:'limit-live-v1',...data};vm.runInContext("__deliver({source:window,origin:location.origin,data:__message})",context)},observer:()=>observer(),stop:v=>stops=v};
+ return {els,root,storage,requests,context,settle,settings:async patch=>{await context.chrome.storage.local.set({limitLiveSettings:context.LimitLiveCore.settings({...storage.limitLiveSettings,...patch})});await settle()},resetCount:v=>resetCount=v,set:(a,u,v)=>{account=a;user=u;used=v},setFiveHour:v=>fiveHourUsed=v,failure:v=>failure=v,async advance(ms){now+=ms;for(const [id,t] of [...timers])if(t.at<=now){timers.delete(id);t.fn();if(t.interval)timers.set(id,{...t,at:now+t.interval})}await settle()},message(data){context.__deliver=listeners.message;context.__message={source:'limit-live-v1',...data};vm.runInContext("__deliver({source:window,origin:location.origin,data:__message})",context)},observer:()=>observer(),stop:v=>stops=v};
 }
 test('actual content script polls without a refresh click',async()=>{const r=runtime();await r.settle();assert.match(r.els.get('orbPercent').textContent,/80%/);assert.match(r.els.get('orb').attrs['aria-label'],/Weekly/);r.set('a1','u1',65);await r.advance(30000);assert.match(r.els.get('orbPercent').textContent,/35%/);assert.equal(r.requests.filter(r=>r.url?.endsWith('/wham/usage')).length,2)});
 test('actual content script detects a different signed-in user on next poll',async()=>{const r=runtime();await r.settle();r.set('a2','u2',90);await r.advance(30000);assert.match(r.els.get('orbPercent').textContent,/10%/);assert.doesNotMatch(r.els.get('orbPercent').textContent,/80%/)});
@@ -96,4 +96,47 @@ test('repeated polls for the same account reuse the cached SHA-256 hash',async()
  await r.settle();assert.equal(digests,1);
  await r.advance(30000);assert.equal(digests,1);
  r.set('a2','u2',40);await r.advance(30000);assert.equal(digests,2);
+});
+test('five-hour mini widget appears automatically with independent adaptive color alerts and stays hidden for weekly-only accounts',async()=>{
+ const single=runtime();await single.settle();
+ const singleHost=single.context.document.createElement();
+ assert.equal(singleHost.dataset.dual,'no');assert.equal(single.els.get('orbMini').hidden,true);assert.equal(single.els.get('orbTag').hidden,true);assert.equal(single.els.get('pillMiniShell').hidden,true);
+ const dual=runtime({fiveHourUsed:80});await dual.settle();
+ const host=dual.context.document.createElement();
+ assert.equal(host.dataset.dual,'yes');assert.equal(dual.els.get('orbMini').hidden,false);assert.equal(dual.els.get('orbTag').hidden,false);
+ assert.equal(dual.els.get('orbPercent').textContent,'80%');assert.equal(dual.els.get('orbMiniPercent').textContent,'20%');
+ assert.equal(dual.els.get('orbTag').textContent,'7d');assert.equal(dual.els.get('orbMiniTag').textContent,'5h');
+ assert.equal(dual.els.get('orb').dataset.tone,'normal');assert.equal(dual.els.get('orbMini').dataset.tone,'warning');
+ assert.equal(host.style['--orb-ring'],'#ededed');assert.equal(host.style['--mini-ring'],'#edbf6b');
+ dual.setFiveHour(95);await dual.advance(30000);
+ assert.equal(dual.els.get('orbMiniPercent').textContent,'5%');assert.equal(dual.els.get('orbMini').dataset.tone,'critical');assert.equal(host.style['--mini-ring'],'#ff91aa');assert.equal(dual.els.get('orb').dataset.tone,'normal');
+ dual.setFiveHour(100);await dual.advance(30000);
+ assert.equal(dual.els.get('orbMini').dataset.zero,'yes');assert.equal(dual.els.get('orbMini').dataset.tone,'critical');
+ await dual.settings({language:'ru',widgetLayout:'column'});
+ assert.equal(dual.els.get('orbTag').textContent,'7д');assert.equal(dual.els.get('orbMiniTag').textContent,'5ч');assert.equal(host.dataset.layout,'column');
+ await dual.settings({showFiveHour:false});
+ assert.equal(host.dataset.dual,'no');assert.equal(dual.els.get('orbMini').hidden,true);assert.equal(dual.els.get('orbTag').hidden,true);
+});
+test('pill mode renders companion five-hour pill with independent ring and expands on click',async()=>{
+ const r=runtime({fiveHourUsed:75});await r.settle();
+ r.els.get('pillShell').getBoundingClientRect=()=>({left:100,top:100,width:140,height:36});
+ r.els.get('pillMiniShell').getBoundingClientRect=()=>({left:246,top:100,width:84,height:32});
+ await r.settings({collapsed:true});
+ assert.equal(r.els.get('pillMiniShell').hidden,false);assert.match(r.els.get('pillMini').textContent,/5h · 25%/);
+ assert.equal(r.els.get('pillMiniShell').dataset.tone,'warning');assert.equal(r.els.get('pillShell').dataset.tone,'normal');
+ assert.equal(r.els.get('pillMiniRingProgress').attrs['stroke-dashoffset'],'75');
+ r.els.get('pillMini').onclick();await r.settle();
+ assert.equal(r.storage.limitLiveSettings.collapsed,false);
+});
+test('clicking an orb pins tooltip open immediately and Escape dismisses it',async()=>{
+ const r=runtime({fiveHourUsed:85});await r.settle();
+ r.els.get('orbMini').pointerdown({clientX:10,clientY:10});
+ r.els.get('orbMini').pointerup({clientX:10,clientY:10});
+ assert.equal(r.els.get('orbTooltip').hidden,false);
+ assert.match(r.els.get('orbTooltip').innerHTML,/5 hours/);
+ assert.match(r.els.get('orbTooltip').innerHTML,/data-tone="warning"/);
+ r.els.get('orbMini').pointerleave();await r.advance(200);
+ assert.equal(r.els.get('orbTooltip').hidden,false);
+ r.context.document.createElement().keydown({key:'Escape'});
+ assert.equal(r.els.get('orbTooltip').hidden,true);
 });

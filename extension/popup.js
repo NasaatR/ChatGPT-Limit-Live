@@ -108,7 +108,7 @@ function bind(){
     btn.onclick=()=>persist({hidden:mode==='Icon',collapsed:mode==='Compact'});
     btn.onkeydown=e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const index=modes.indexOf(mode),next=e.key==='Home'?0:e.key==='End'?modes.length-1:(index+(e.key==='ArrowRight'?1:-1)+modes.length)%modes.length;const target=modes[next];persist({hidden:target==='Icon',collapsed:target==='Compact'});q('mode'+target).focus();};
   }
-  for(const key of ['language','theme','position'])q(key).onchange=e=>{const write=persist({[key]:e.target.value,...(key==='position'?{point:null}:{})});return key==='language'?write.then(result=>{q('language').focus({preventScroll:true});return result}):write;};
+  for(const key of ['language','theme','position','widgetLayout'])q(key).onchange=e=>{const write=persist({[key]:e.target.value,...(key==='position'?{point:null}:{})});return key==='language'?write.then(result=>{q('language').focus({preventScroll:true});return result}):write;};
   for(const key of Object.keys(UI.numericControls))q(key).onchange=e=>numericChange(key,e);
   for(const key of ['decimals','fontWeight'])q(key).onchange=e=>persist({[key]:Number(e.target.value)});
   for(const key of UI.toggles)q(key).onchange=e=>persist({[key]:e.target.checked});

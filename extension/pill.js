@@ -13,7 +13,7 @@ class PillRing {
       });this.observer.observe(shell);
     }
   }
-  active(){return this.cfg?.collapsed&&!this.cfg.hidden;}
+  active(){return this.cfg?.collapsed&&!this.cfg.hidden&&!this.shell.hidden;}
   attr(node,key,value){
     let values=this.attrs.get(node);if(!values){values=new Map();this.attrs.set(node,values);}
     value=String(value);if(values.get(key)===value)return;values.set(key,value);node.setAttribute(key,value);

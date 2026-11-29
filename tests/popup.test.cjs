@@ -87,3 +87,15 @@ test('shared styles include hover/active feedback, focus-visible rings and unive
  assert.match(css,/@keyframes editorIn/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\*,\*::before,\*::after\{animation:none!important;transition:none!important\}\}/);
 });
+test('popup renders side-by-side dual quota cards and exposes 5-hour mini widget and layout controls',async()=>{
+ const dualState={status:'current',updatedAt:Date.now(),usage:{plan:'business',windows:[{kind:'weekly',remaining:82,seconds:604800,resetAt:Date.now()+86400000},{kind:'fiveHour',remaining:18,seconds:18000,resetAt:Date.now()+7200000}],additional:[]}};
+ const r=popup(false,undefined,dualState);await r.settle();
+ const html=r.elements.get('meters').innerHTML;
+ assert.match(html,/class="quota-grid"/);assert.match(html,/82%/);assert.match(html,/18%/);assert.match(html,/7d/);assert.match(html,/5h/);assert.match(html,/data-tone="warning"/);
+ r.elements.get('settings').onclick();
+ assert.match(r.elements.get('appearancePreview').innerHTML,/preview-mini/);
+ await r.elements.get('widgetLayout').onchange({target:{value:'column'}});
+ assert.equal(r.saved.limitLiveSettings.widgetLayout,'column');assert.match(r.elements.get('appearancePreview').innerHTML,/data-layout="column"/);
+ await r.elements.get('showFiveHour').onchange({target:{checked:false}});
+ assert.equal(r.saved.limitLiveSettings.showFiveHour,false);assert.doesNotMatch(r.elements.get('appearancePreview').innerHTML,/preview-mini/);
+});

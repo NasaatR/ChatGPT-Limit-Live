@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.9.0 — 2026-11-29
+
+- Add a companion **5-hour mini widget** right beside the primary Weekly circle (and a companion mini pill in Pill mode) whenever the server reports a secondary 5-hour window. Weekly-only accounts continue to show only the single weekly circle without fabricating a 5-hour meter.
+- Add crisp micro-tags (`7d` / `5h` in English, `7д` / `5ч` in Russian) on dual widgets, plus **5-hour mini widget** toggle and **Pair layout** (`Side by side` / `Stacked`) in Settings → Widget.
+- Enable **Color alerts** (`adaptiveColors`) by default (appearance schema v6, migrating former defaults cleanly while preserving explicit v6 overrides and backward-compatible v4/v5 JSON imports). Each limit evaluates ≤30% warning and ≤10% critical independently, with tinted rings, subtle ambient glow, matching micro-tags, and a gentle pulse at 0% (respecting reduced motion).
+- Upgrade UX across widget, hover and popup: hairline rim for contrast on ChatGPT's dark/light surfaces, click-to-pin tooltip on orbs, inline tone-colored progress bars and a direct **Open Usage →** link in hover details, side-by-side 2-column quota cards in Popup Overview when both limits exist, dual-orb Settings Live Preview, non-wrapping Russian settings tabs, and dual percentages in the Chrome toolbar icon title.
+- Validation: 174 automated tests + JS syntax checks + headless browser visual QA across Dark/Light themes, normal/warning/critical/zero/weekly-only states, dual pills, hover tooltip, and popup Overview/Settings.
+
 ## 1.8.0 — 2026-10-29
 
 - Redesign Overview around allowance, saved resets and page-widget controls with a compact footer and clearer Refreshes in / Use by labels. Keep reset titles and exact expirations visible; move fallback/history explanations into History & help and remove unavailable-history clutter from hover.

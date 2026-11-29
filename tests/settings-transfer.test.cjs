@@ -7,4 +7,18 @@ test('malformed, unsupported, oversized and unrecognized settings cannot be impo
 test('imports reject invalid ranges, types, colors and language without silently resetting fields',()=>{const base=C.exportSettings(C.settings(),'1.5.0');for(const patch of [{diameter:151},{language:'xx'},{hidden:'false'},{interval:0},{ringWidth:12},{colorOverrides:{ring:'red;display:none'}},{point:{x:-1,y:1}},{tooltipFontSize:50}])assert.throws(()=>C.importSettings(JSON.stringify({...base,settings:{...base.settings,...patch}})));});
 
 test('Bold becomes the default but explicit weight choices in the new schema survive',()=>{assert.equal(C.settings().fontWeight,700);assert.equal(C.settings({appearanceVersion:4,fontWeight:500}).fontWeight,700);assert.equal(C.settings({appearanceVersion:5,fontWeight:500}).fontWeight,500);assert.equal(C.resetAppearance({language:'ru'}).fontWeight,700)});
-test('v1.5 settings backups retain their explicit Medium weight when imported',()=>{const backup=C.exportSettings(C.settings(),'1.5.0');backup.settings.appearanceVersion=4;backup.settings.fontWeight=500;backup.settings.track=false;const cfg=C.importSettings(JSON.stringify(backup));assert.equal(cfg.appearanceVersion,5);assert.equal(cfg.fontWeight,500);assert.equal(cfg.track,false)});
+test('v1.5 settings backups retain their explicit Medium weight when imported',()=>{const backup=C.exportSettings(C.settings(),'1.5.0');backup.settings.appearanceVersion=4;backup.settings.fontWeight=500;backup.settings.track=false;delete backup.settings.showFiveHour;delete backup.settings.widgetLayout;const cfg=C.importSettings(JSON.stringify(backup));assert.equal(cfg.appearanceVersion,6);assert.equal(cfg.fontWeight,500);assert.equal(cfg.track,false);assert.equal(cfg.showFiveHour,true);assert.equal(cfg.widgetLayout,'row')});
+test('v1.9 enables color alerts and 5-hour mini widget by default while preserving explicit v6 overrides',()=>{
+  const fresh=C.settings();
+  assert.equal(fresh.appearanceVersion,6);assert.equal(fresh.adaptiveColors,true);assert.equal(fresh.showFiveHour,true);assert.equal(fresh.widgetLayout,'row');
+  assert.equal(C.settings({appearanceVersion:5,adaptiveColors:false}).adaptiveColors,true);
+  assert.equal(C.settings({appearanceVersion:6,adaptiveColors:false,showFiveHour:false,widgetLayout:'column'}).adaptiveColors,false);
+  assert.equal(C.settings({appearanceVersion:6,showFiveHour:false}).showFiveHour,false);
+  assert.equal(C.settings({appearanceVersion:6,widgetLayout:'column'}).widgetLayout,'column');
+  const reset=C.resetAppearance({appearanceVersion:6,adaptiveColors:false,showFiveHour:false,widgetLayout:'column',language:'ru'});
+  assert.equal(reset.adaptiveColors,true);assert.equal(reset.showFiveHour,true);assert.equal(reset.widgetLayout,'row');assert.equal(reset.language,'ru');
+  const backup=C.exportSettings(C.settings({adaptiveColors:false,showFiveHour:false,widgetLayout:'column'}),'1.9.0');
+  const imported=C.importSettings(JSON.stringify(backup));
+  assert.equal(imported.adaptiveColors,false);assert.equal(imported.showFiveHour,false);assert.equal(imported.widgetLayout,'column');
+  for(const patch of [{showFiveHour:'yes'},{widgetLayout:'grid'}])assert.throws(()=>C.importSettings(JSON.stringify({...backup,settings:{...backup.settings,...patch}})));
+});

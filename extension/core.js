@@ -43,21 +43,24 @@ function settings(input={}) {
   const s=input&&typeof input==='object'?input:{};
   const bounded=(key,min,max,fallback)=>valid(s[key])&&s[key]>=min&&s[key]<=max?s[key]:fallback;
   const point=s.point&&valid(s.point.x)&&valid(s.point.y)&&s.point.x>=0&&s.point.x<=1&&s.point.y>=0&&s.point.y<=1?{x:s.point.x,y:s.point.y}:null;
-  const legacy=![3,4,5].includes(s.appearanceVersion);
-  const oldAppearance=![4,5].includes(s.appearanceVersion);
+  const legacy=![3,4,5,6].includes(s.appearanceVersion);
+  const oldAppearance=![4,5,6].includes(s.appearanceVersion);
+  const preBold=![5,6].includes(s.appearanceVersion);
+  const preAdaptive=[1,2,3,4,5].includes(s.appearanceVersion);
   const previousDefault=legacy&&(s.diameter===90||s.appearanceVersion!==2&&s.diameter===148);
   const sourceDiameter=previousDefault?50:valid(s.diameter)?s.diameter:[.9,1.1].includes(s.scale)?Math.round(148*s.scale/4)*4:50;
   const diameter=Math.round(Math.max(32,Math.min(150,sourceDiameter)));
-  const theme=['system','light','dark'].includes(s.theme)?(![2,3,4,5].includes(s.appearanceVersion)&&s.theme==='system'?'dark':s.theme):'dark';
+  const theme=['system','light','dark'].includes(s.theme)?(![2,3,4,5,6].includes(s.appearanceVersion)&&s.theme==='system'?'dark':s.theme):'dark';
   const source=s.colorOverrides&&typeof s.colorOverrides==='object'?s.colorOverrides:(s.colors&&typeof s.colors==='object'?s.colors:{});
   const colorOverrides={};for(const key of COLOR_KEYS){const value=color(source[key]);if(value)colorOverrides[key]=value;}
   const colors={...palette(theme),...colorOverrides};
-  return {appearanceVersion:5,diameter,theme,language:['en','ru','system'].includes(s.language)?s.language:'en',scale:[.9,1,1.1].includes(s.scale)?s.scale:1,position:['left','right'].includes(s.position)?s.position:'right',interval:Math.round(bounded('interval',30,300,30)),collapsed:s.collapsed===true,hidden:s.hidden===true,point,
+  return {appearanceVersion:6,diameter,theme,language:['en','ru','system'].includes(s.language)?s.language:'en',scale:[.9,1,1.1].includes(s.scale)?s.scale:1,position:['left','right'].includes(s.position)?s.position:'right',interval:Math.round(bounded('interval',30,300,30)),collapsed:s.collapsed===true,hidden:s.hidden===true,point,
     colors,colorOverrides,ringWidth:Math.min(Math.floor(diameter/4)/2,oldAppearance&&s.ringWidth===3?5:bounded('ringWidth',1,12,5)),numberScale:bounded('numberScale',.22,.48,.34),decimals:[0,1,2].includes(s.decimals)?s.decimals:1,
-    backgroundOpacity:bounded('backgroundOpacity',0,100,100),fontWeight:s.appearanceVersion!==5&&(s.fontWeight===500||oldAppearance&&s.fontWeight===600)?700:[400,500,600,700].includes(s.fontWeight)?s.fontWeight:700,roundCaps:s.roundCaps!==false,track:oldAppearance||s.track!==false,shadow:oldAppearance||s.shadow!==false,adaptiveColors:s.adaptiveColors===true,tooltip:s.tooltip!==false,tooltipDelay:Math.round(bounded('tooltipDelay',0,1500,250)),tooltipFontSize:Math.round(bounded('tooltipFontSize',12,20,14)),tooltipWidth:Math.round(bounded('tooltipWidth',240,420,300))};
+    backgroundOpacity:bounded('backgroundOpacity',0,100,100),fontWeight:preBold&&(s.fontWeight===500||oldAppearance&&s.fontWeight===600)?700:[400,500,600,700].includes(s.fontWeight)?s.fontWeight:700,roundCaps:s.roundCaps!==false,track:oldAppearance||s.track!==false,shadow:oldAppearance||s.shadow!==false,adaptiveColors:preAdaptive||s.adaptiveColors!==false,showFiveHour:s.showFiveHour!==false,widgetLayout:['row','column'].includes(s.widgetLayout)?s.widgetLayout:'row',tooltip:s.tooltip!==false,tooltipDelay:Math.round(bounded('tooltipDelay',0,1500,250)),tooltipFontSize:Math.round(bounded('tooltipFontSize',12,20,14)),tooltipWidth:Math.round(bounded('tooltipWidth',240,420,300))};
 }
-function resetAppearance(input){const previous=settings(input);return settings({...previous,appearanceVersion:5,diameter:50,theme:'dark',scale:1,ringWidth:5,numberScale:.34,decimals:1,backgroundOpacity:100,fontWeight:700,roundCaps:true,track:true,shadow:true,adaptiveColors:false,tooltip:true,tooltipDelay:250,tooltipFontSize:14,tooltipWidth:300,colorOverrides:{}});}
-const SETTINGS_KEYS=['appearanceVersion','diameter','theme','language','scale','position','interval','collapsed','hidden','point','colorOverrides','ringWidth','numberScale','decimals','backgroundOpacity','fontWeight','roundCaps','track','shadow','adaptiveColors','tooltip','tooltipDelay','tooltipFontSize','tooltipWidth'];
+function resetAppearance(input){const previous=settings(input);return settings({...previous,appearanceVersion:6,diameter:50,theme:'dark',scale:1,ringWidth:5,numberScale:.34,decimals:1,backgroundOpacity:100,fontWeight:700,roundCaps:true,track:true,shadow:true,adaptiveColors:true,showFiveHour:true,widgetLayout:'row',tooltip:true,tooltipDelay:250,tooltipFontSize:14,tooltipWidth:300,colorOverrides:{}});}
+const BASE_SETTINGS_KEYS=['appearanceVersion','diameter','theme','language','scale','position','interval','collapsed','hidden','point','colorOverrides','ringWidth','numberScale','decimals','backgroundOpacity','fontWeight','roundCaps','track','shadow','adaptiveColors','tooltip','tooltipDelay','tooltipFontSize','tooltipWidth'];
+const SETTINGS_KEYS=[...BASE_SETTINGS_KEYS,'showFiveHour','widgetLayout'];
 function exportSettings(input,extensionVersion=''){
   const cfg=settings(input);
   return {format:'chatgpt-limit-live-settings',version:1,extensionVersion:String(extensionVersion).slice(0,32),exportedAt:new Date().toISOString(),settings:Object.fromEntries(SETTINGS_KEYS.map(key=>[key,cfg[key]]))};
@@ -69,15 +72,26 @@ function importSettings(text){
   const object=value=>value&&typeof value==='object'&&!Array.isArray(value);
   if(!object(data)||data.format!=='chatgpt-limit-live-settings'||data.version!==1||!object(data.settings))fail();
   const s=data.settings;
-  if(Object.keys(s).some(key=>!SETTINGS_KEYS.includes(key))||SETTINGS_KEYS.some(key=>!Object.prototype.hasOwnProperty.call(s,key)))fail();
-  if(![4,5].includes(s.appearanceVersion)||!['en','ru','system'].includes(s.language)||!['dark','light','system'].includes(s.theme)||!['left','right'].includes(s.position)||![.9,1,1.1].includes(s.scale)||![400,500,600,700].includes(s.fontWeight)||![0,1,2].includes(s.decimals))fail();
+  if(![4,5,6].includes(s.appearanceVersion))fail();
+  const required=s.appearanceVersion===6?SETTINGS_KEYS:BASE_SETTINGS_KEYS;
+  if(Object.keys(s).some(key=>!SETTINGS_KEYS.includes(key))||required.some(key=>!Object.prototype.hasOwnProperty.call(s,key)))fail();
+  if(!['en','ru','system'].includes(s.language)||!['dark','light','system'].includes(s.theme)||!['left','right'].includes(s.position)||![.9,1,1.1].includes(s.scale)||![400,500,600,700].includes(s.fontWeight)||![0,1,2].includes(s.decimals))fail();
   for(const [key,min,max,integer] of [['diameter',32,150,true],['interval',30,300,true],['ringWidth',1,12,false],['numberScale',.22,.48,false],['backgroundOpacity',0,100,false],['tooltipDelay',0,1500,true],['tooltipFontSize',12,20,true],['tooltipWidth',240,420,true]])if(!valid(s[key])||s[key]<min||s[key]>max||integer&&!Number.isInteger(s[key]))fail();
   if(s.ringWidth>Math.min(12,Math.floor(s.diameter/4)/2))fail();
   for(const key of ['collapsed','hidden','roundCaps','track','shadow','adaptiveColors','tooltip'])if(typeof s[key]!=='boolean')fail();
+  if(Object.prototype.hasOwnProperty.call(s,'showFiveHour')&&typeof s.showFiveHour!=='boolean')fail();
+  if(Object.prototype.hasOwnProperty.call(s,'widgetLayout')&&!['row','column'].includes(s.widgetLayout))fail();
   if(s.point!==null&&(!object(s.point)||Object.keys(s.point).some(key=>!['x','y'].includes(key))||!valid(s.point.x)||!valid(s.point.y)||s.point.x<0||s.point.x>1||s.point.y<0||s.point.y>1))fail();
   if(!object(s.colorOverrides)||Object.keys(s.colorOverrides).some(key=>!COLOR_KEYS.includes(key)||!color(s.colorOverrides[key])))fail();
-  return settings({...s,appearanceVersion:5});
+  return settings({...s,appearanceVersion:6});
 }
+function selectWindows(state={}){
+  const windows=Array.isArray(state?.usage?.windows)?state.usage.windows:[];
+  const primary=windows.find(w=>w.kind==='weekly')||windows[0]||null;
+  const secondary=windows.find(w=>w!==primary&&w.kind==='fiveHour')||windows.find(w=>w!==primary)||null;
+  return {primary,secondary};
+}
+function limitTone(remaining){return !valid(remaining)?'normal':remaining<=10?'critical':remaining<=30?'warning':'normal';}
 function contrast(foreground,background){
   const luminance=hex=>{const c=color(hex);if(!c)return 0;const rgb=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722;};
   const a=luminance(foreground),b=luminance(background);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
@@ -168,5 +182,5 @@ class Monitor {
     } finally {if(this.controller===controller)this.controller=null;}
   }
 }
-const api={normalize,settings,identity,Monitor,place,anchor,snapshot,badge,color,contrast,resetAppearance,tooltipPlace,COLOR_KEYS,palette,resetCredits,resetWire,exportSettings,importSettings,pillGeometry};root.LimitLiveCore=api;if(typeof module!=='undefined')module.exports=api;
+const api={normalize,settings,identity,Monitor,place,anchor,snapshot,badge,color,contrast,resetAppearance,tooltipPlace,COLOR_KEYS,palette,resetCredits,resetWire,exportSettings,importSettings,pillGeometry,selectWindows,limitTone};root.LimitLiveCore=api;if(typeof module!=='undefined')module.exports=api;
 })(globalThis);
