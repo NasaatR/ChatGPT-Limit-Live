@@ -48,8 +48,8 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
       const data=await load(),id=sender.tab.id;
       data.tabs[id]={state:C.snapshot(message.state),seenAt:Date.now()};
       if(message.foreground===true||data.selected===null)data.selected=id;
-      const keep=Object.entries(data.tabs).sort((a,b)=>b[1].seenAt-a[1].seenAt).slice(0,32);
-      data.tabs=Object.fromEntries(keep);
+      const entries=Object.entries(data.tabs);
+      if(entries.length>32)data.tabs=Object.fromEntries(entries.sort((a,b)=>b[1].seenAt-a[1].seenAt).slice(0,32));
       for(const key of painted.keys())if(key!=='global'&&!data.tabs[key])painted.delete(key);
       if(!data.tabs[data.selected])data.selected=id;
       await store(data);await paint(data.tabs[id].state,id);await paint(data.tabs[data.selected]?.state);

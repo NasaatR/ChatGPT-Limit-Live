@@ -80,3 +80,20 @@ test('keyboard tooltip dismissal with Escape resets after focus leaves so it can
  r.els.get('orb').focusout();await r.advance(150);
  r.els.get('orb').focusin();await r.advance(250);assert.equal(r.els.get('orbTooltip').hidden,false);
 });
+test('unchanged 15s ticks skip redundant layout reflows and SVG attribute writes',async()=>{
+ const r=runtime();await r.settle();
+ const host=r.context.document.createElement(),ring=r.els.get('ringProgress');
+ let rectReads=0,attrWrites=0;
+ const origRect=host.getBoundingClientRect;host.getBoundingClientRect=()=>{rectReads++;return origRect.call(host)};
+ const origAttr=ring.setAttribute;ring.setAttribute=(k,v)=>{attrWrites++;return origAttr.call(ring,k,v)};
+ await r.advance(15000);
+ assert.equal(rectReads,0);assert.equal(attrWrites,0);
+});
+test('repeated polls for the same account reuse the cached SHA-256 hash',async()=>{
+ const r=runtime();let digests=0;
+ const origDigest=r.context.crypto.subtle.digest;
+ r.context.crypto.subtle.digest=async(...args)=>{digests++;return origDigest(...args)};
+ await r.settle();assert.equal(digests,1);
+ await r.advance(30000);assert.equal(digests,1);
+ r.set('a2','u2',40);await r.advance(30000);assert.equal(digests,2);
+});

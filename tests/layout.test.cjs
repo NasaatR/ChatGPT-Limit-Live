@@ -8,3 +8,21 @@ test('pointer cancellation restores the saved position',()=>{const r=fixture();r
 test('dragging does not intercept an interactive descendant',()=>{const r=fixture();r.fire('pointerdown',{target:{matches:()=>true}});r.fire('pointermove',{clientX:-5000,clientY:4000});r.fire('pointerup',{});assert.equal(r.style.left,'488px');assert.equal(r.writes(),0)});
 test('rapid pointer moves are coalesced and the final point is flushed on release',()=>{const r=fixture(true);r.fire('pointerdown',{});r.fire('pointermove',{clientX:100});r.fire('pointermove',{clientX:200});assert.equal(r.frames.size,1);assert.equal(r.style.left,'488px');r.fire('pointerup',{});assert.equal(r.style.left,'188px');assert.equal(r.frames.size,0);assert.equal(r.writes(),1)});
 test('unchanged position does not produce repeated style writes',()=>{const r=fixture();const before=r.styleWrites();r.layout.update();r.layout.update();assert.equal(r.styleWrites(),before)});
+test('rapid resize events coalesce in rAF and destroy detaches listeners',()=>{
+  let removedHandle=0,removedWin=0;
+  const style={},events={},handleEvents={},frames=new Map();let frameId=0,reads=0;let cfg=C.settings();
+  const host={dataset:{},style:{setProperty:(k,v)=>style[k]=v},getBoundingClientRect:()=>{reads++;return {left:parseFloat(style.left)||0,top:parseFloat(style.top)||0,width:300,height:240}}};
+  const handle={addEventListener:(name,fn)=>handleEvents[name]=fn,removeEventListener:()=>{removedHandle++},setPointerCapture(){},releasePointerCapture(){}};
+  const win={innerWidth:800,innerHeight:600,addEventListener:(n,f)=>events[n]=f,removeEventListener:()=>{removedWin++}};
+  const ctx=vm.createContext({LimitLiveCore:C,window:win,requestAnimationFrame:fn=>{frames.set(++frameId,fn);return frameId},cancelAnimationFrame:id=>frames.delete(id)});
+  vm.runInContext(fs.readFileSync(__dirname+'/../extension/layout.js','utf8'),ctx);
+  const layout=new ctx.LimitLiveLayout(host,[handle],()=>cfg,patch=>{cfg=C.settings({...cfg,...patch})});
+  layout.update();const baseReads=reads;
+  win.innerWidth=600;events.resize();win.innerWidth=500;events.resize();
+  assert.equal(frames.size,1);assert.equal(reads,baseReads);
+  for(const fn of [...frames.values()]){frames.clear();fn();}
+  assert.equal(reads,baseReads+1);assert.equal(style.left,'188px');
+  events.resize();assert.equal(frames.size,1);
+  layout.destroy();
+  assert.equal(frames.size,0);assert.ok(removedHandle>=6);assert.equal(removedWin,1);
+});

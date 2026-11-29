@@ -4,12 +4,12 @@
 const C=globalThis.LimitLiveCore,UI=globalThis.LimitLiveUI,t=UI.t;
 class ColorEditor {
   constructor(root,getSettings,save,flush,error){
-    this.root=root;this.q=id=>root.getElementById(id);this.getSettings=getSettings;this.save=save;this.flush=flush;this.error=error;this.key=null;this.picker=null;
+    this.root=root;this.els=new Map();this.q=id=>{let node=this.els.get(id);if(!node){node=root.getElementById(id);if(node)this.els.set(id,node);}return node;};this.getSettings=getSettings;this.save=save;this.flush=flush;this.error=error;this.key=null;this.picker=null;
     for(const key of C.COLOR_KEYS){
       this.q('color_'+key).onclick=()=>this.open(key);
       const input=this.q('hex_'+key);
       input.oninput=e=>{if(/^#[0-9a-f]{6}$/i.test(e.target.value))return this.commit(key,e.target.value,120);};
-      input.onchange=e=>{const result=this.commit(key,e.target.value);if(C.color(e.target.value))e.target.value=C.color(e.target.value);return result;};
+      input.onchange=e=>{const normalized=C.color(e.target.value),result=this.commit(key,e.target.value);if(normalized)e.target.value=normalized;return result;};
       input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();const normalized=C.color(input.value);if(normalized){input.value=normalized;this.commit(key,normalized);return this.close();}}};
     }
     for(const [i,channel] of ['R','G','B'].entries()){
@@ -29,7 +29,7 @@ class ColorEditor {
     this.q('colorEyeDropper').onclick=()=>this.pick();
     this.keydown=e=>{if(e.key==='Escape'&&this.key){e.preventDefault();e.stopPropagation();this.close();}};root.addEventListener?.('keydown',this.keydown);
   }
-  destroy(){this.key=null;this.picker?.abort();this.root.removeEventListener?.('keydown',this.keydown);}
+  destroy(){this.key=null;this.picker?.abort();this.picker=null;this.els.clear();this.root.removeEventListener?.('keydown',this.keydown);}
   commit(key,raw,delay=0){
     const value=C.color(raw),input=this.q('hex_'+key);input.setAttribute('aria-invalid',String(!value));
     if(!value){this.error(t.invalidColor);return Promise.resolve(false);}
