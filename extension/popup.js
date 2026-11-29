@@ -14,7 +14,7 @@ function cancelDebounce(){if(saveTimer!==null){clearTimeout(saveTimer);saveTimer
 function mount(){
   const activeId=document.activeElement?.id||'',scroller=mountedLanguage?q(view==='settings'?'prefsHolder':'overview'):null,scrollTop=scroller?.scrollTop||0;
   colorEditor?.destroy();htmlCache.clear();els.clear();lastControlsCfg=null;lastControlsLang='';mountedLanguage=UI.language;
-  q('app').innerHTML=`<header class="popup-header"><div class="brand"><span class="brand-mark">${UI.svg('logo')}</span><span class="brand-copy"><strong>Limit Live</strong><small>Work / Codex${version?' · v'+UI.esc(version):''}</small></span></div><span id="plan" class="plan"></span></header><nav class="popup-tabs" role="tablist" aria-label="Limit Live"><button type="button" id="overviewTab" role="tab" aria-controls="overview">${t.overview}</button><button type="button" id="settings" role="tab" aria-controls="prefsHolder">${UI.svg('gear')}${t.settings}</button></nav><div id="error" class="popup-error" role="status"></div><section id="overview" class="popup-view" role="tabpanel" aria-labelledby="overviewTab"><div id="meters"></div><div id="resets"></div><div id="additional" class="additional"></div><section class="display-controls"><div class="control-heading">${t.widget}</div><div id="mode" class="segments mode" role="radiogroup" aria-label="${t.display}"><button type="button" role="radio" id="modePanel" aria-checked="false">${t.panel}</button><button type="button" role="radio" id="modeCompact" aria-checked="false">${t.compact}</button><button type="button" role="radio" id="modeIcon" aria-checked="false">${t.iconOnly}</button></div>${UI.sizeControl()}<p id="modeHint" class="note mode-hint" hidden>${t.modeHint}</p></section><footer class="footer"><span id="status" class="status" role="status"></span><span id="checked" class="version"></span><button type="button" id="copyStatus" class="copy-button" aria-label="${UI.esc(t.copyStatus)}" title="${UI.esc(t.copyStatus)} · C">${UI.svg('copy')}</button><button type="button" id="refreshNow" class="refresh-button" aria-label="${UI.esc(t.refreshNow)}" title="${UI.esc(t.refreshNow)} · R">${UI.svg('refresh')}</button><a id="open" class="open-link" href="https://chatgpt.com/" target="_blank" rel="noreferrer noopener">${t.open}${UI.svg('arrow')}</a></footer><p id="pin" class="note pin-note" hidden>${t.pin}</p></section><section id="prefsHolder" class="popup-view" role="tabpanel" aria-labelledby="settings" hidden></section>`;
+  q('app').innerHTML=`<header class="popup-header"><div class="brand"><span class="brand-mark">${UI.svg('logo')}</span><span class="brand-copy"><h1 class="brand-title">Limit Live</h1><small>Work / Codex${version?' · v'+UI.esc(version):''}</small></span></div><span id="plan" class="plan"></span></header><nav class="popup-tabs" role="tablist" aria-label="Limit Live"><button type="button" id="overviewTab" role="tab" aria-controls="overview">${t.overview}</button><button type="button" id="settings" role="tab" aria-controls="prefsHolder">${UI.svg('gear')}${t.settings}</button></nav><div id="error" class="popup-error" role="status"></div><section id="overview" class="popup-view" role="tabpanel" aria-labelledby="overviewTab"><div id="meters"></div><div id="resets"></div><div id="additional" class="additional"></div><section class="display-controls"><div class="control-heading">${t.widget}</div><div id="mode" class="segments mode" role="radiogroup" aria-label="${t.display}"><button type="button" role="radio" id="modePanel" aria-checked="false">${t.panel}</button><button type="button" role="radio" id="modeCompact" aria-checked="false">${t.compact}</button><button type="button" role="radio" id="modeIcon" aria-checked="false">${t.iconOnly}</button></div>${UI.sizeControl()}<p id="modeHint" class="note mode-hint" hidden>${t.modeHint}</p></section><footer class="footer"><span id="status" class="status" role="status"></span><span id="checked" class="version"></span><button type="button" id="copyStatus" class="copy-button" aria-label="${UI.esc(t.copyStatus)}" aria-keyshortcuts="c" title="${UI.esc(t.copyStatus)} · C">${UI.svg('copy')}</button><button type="button" id="refreshNow" class="refresh-button" aria-label="${UI.esc(t.refreshNow)}" aria-keyshortcuts="r" title="${UI.esc(t.refreshNow)} · R">${UI.svg('refresh')}</button><a id="open" class="open-link" href="https://chatgpt.com/" target="_blank" rel="noreferrer noopener">${t.open}${UI.svg('arrow')}</a></footer><p id="pin" class="note pin-note" hidden>${t.pin}</p></section><section id="prefsHolder" class="popup-view" role="tabpanel" aria-labelledby="settings" hidden></section>`;
   q('prefsHolder').innerHTML=UI.controls({mode:false});
   bind();pendingScroll={view,top:scrollTop};
   if(activeId&&q(activeId))q(activeId).focus?.({preventScroll:true});
@@ -37,16 +37,16 @@ function describeJsonDraft(text){
   }catch{return t.jsonInvalidShort;}
 }
 function syncJsonSummary(){
-  const summaryEl=q('jsonSummary');if(!summaryEl)return;
+  const summaryEl=q('jsonSummary'),box=q('settingsJsonBox');if(!summaryEl)return;
   const text=jsonBoxOpen?describeJsonDraft(jsonDraft):'';
   summaryEl.hidden=!text;if(text)summaryEl.textContent=text;
+  if(box)box.setAttribute?.('aria-invalid',String(jsonBoxOpen&&!!jsonDraft.trim()&&text===t.jsonInvalidShort));
 }
 function render(){
   UI.setLanguage(cfg.language);if(mountedLanguage!==UI.language)mount();
   document.documentElement.lang=UI.language;document.documentElement.dataset.theme=cfg.theme;
   q('overview').hidden=view!=='overview';q('prefsHolder').hidden=view!=='settings';q('prefs').hidden=view!=='settings';
   for(const [id,selected] of [['overviewTab',view==='overview'],['settings',view==='settings']]){q(id).setAttribute('aria-selected',String(selected));q(id).setAttribute('tabindex',selected?'0':'-1');}
-  q('settings').setAttribute('aria-expanded',String(view==='settings'));
   for(const id of groupIds){const selected=id===prefSection;q(id).hidden=!selected;q('pref_'+id).setAttribute('aria-selected',String(selected));q('pref_'+id).setAttribute('tabindex',selected?'0':'-1');}
   q('appearancePreview').hidden=view!=='settings'||!['geometryGroup','colorsGroup'].includes(prefSection);
   if(!q('appearancePreview').hidden)setHTML('appearancePreview',UI.previewHTML(state,cfg));
@@ -54,8 +54,15 @@ function render(){
   const emptyState=!state?'empty':state.status==='loading'||state.status==='switching'?'loading':['signedOut','forbidden','limited','unsupported','identity','offline'].includes(state.status)?'error':'empty';
   q('meters').setAttribute('aria-busy',String(!state?.usage&&emptyState==='loading'));
   setHTML('meters',state?.usage?UI.meters(state.usage,cfg):`<p class="empty" data-state="${emptyState}">${UI.esc(state?t[state.status]||t.loading:t.noTab)}</p>`);
-  for(const [id,markup] of [['additional',state?.usage?.additional?.length?`<details><summary>${t.additional}</summary>${state.usage.additional.map(p=>`<h4>${UI.esc(p.name)}</h4>${UI.meters(p,cfg)}`).join('')}</details>`:''],['resets',state?.usage?UI.resetsHTML(state.usage.resets,info.stale):'']]){
-    const open=q(id).querySelector('details')?.open,changed=setHTML(id,markup);if(changed&&open){const details=q(id).querySelector('details');if(details)details.open=true;}
+  for(const [id,markup] of [['additional',state?.usage?.additional?.length?`<details><summary>${t.additional}</summary>${state.usage.additional.map(p=>`<h2>${UI.esc(p.name)}</h2>${UI.meters(p,cfg)}`).join('')}</details>`:''],['resets',state?.usage?UI.resetsHTML(state.usage.resets,info.stale):'']]){
+    const box=q(id),open=box.querySelector('details')?.open;
+    const focusables=box.querySelectorAll?.('a,summary,button');
+    const activeIdx=focusables&&document.activeElement?Array.prototype.indexOf.call(focusables,document.activeElement):-1;
+    const changed=setHTML(id,markup);
+    if(changed){
+      if(open){const details=box.querySelector('details');if(details)details.open=true;}
+      if(activeIdx>=0){box.querySelectorAll?.('a,summary,button')?.[activeIdx]?.focus?.({preventScroll:true});}
+    }
   }
   q('status').textContent=statusCopied?t.statusCopied:state?.usage?(info.stale?t.stale:t.auto):(state?t[state.status]||t.loading:t.empty);q('status').dataset.stale=statusCopied?'no':info.stale?'yes':'no';
   q('checked').textContent=state?.updatedAt?UI.shortTime(state.updatedAt):'—';
@@ -182,7 +189,7 @@ async function copySnapshot(kind){
       try{await navigator.clipboard.writeText(text);backupState=kind==='appearance'?'copiedAppearance':'copiedSettings';setError();render();return true;}catch{}
     }
     jsonBoxOpen=true;backupState='copyFallback';setError();render();
-    q('settingsJsonBox')?.select?.();
+    q('settingsJsonBox')?.focus?.();q('settingsJsonBox')?.select?.();
     return false;
   }catch{setError('','transferError');render();return false;}
 }
@@ -193,7 +200,7 @@ async function applyJsonText(text){
     const parsed=C.importSnapshot(String(text||''),cfg),previous=cfg;
     if(await persist(parsed.settings)){undoSettings=previous;backupState='imported';jsonDraft=JSON.stringify(C.exportSettings(cfg,version),null,2)+'\n';setError();return true;}
     return false;
-  }catch{setError('','importInvalid');return false;}
+  }catch{setError('','importInvalid');q('settingsJsonBox')?.setAttribute?.('aria-invalid','true');return false;}
   finally{importBusy=false;render();}
 }
 async function pasteFromClipboard(){
@@ -329,7 +336,10 @@ const onGlobalKeydown=e=>{
     if(target){e.preventDefault();setSection(target);q('pref_'+target)?.focus?.({preventScroll:true});}
   }
 };
-globalThis.addEventListener?.('pagehide',()=>{clearTimeout(copyFeedbackTimer);if(refreshTimer!==null&&typeof clearInterval==='function'){clearInterval(refreshTimer);refreshTimer=null;}chrome.storage.onChanged?.removeListener?.(onStorageChanged);document.removeEventListener?.('keydown',onGlobalKeydown);colorEditor?.destroy();flush();});
+const colorScheme=globalThis.matchMedia?.('(prefers-color-scheme: dark)');
+const onSchemeChange=()=>{if(cfg.theme==='system')render();};
+colorScheme?.addEventListener?.('change',onSchemeChange);
+globalThis.addEventListener?.('pagehide',()=>{clearTimeout(copyFeedbackTimer);if(refreshTimer!==null&&typeof clearInterval==='function'){clearInterval(refreshTimer);refreshTimer=null;}chrome.storage.onChanged?.removeListener?.(onStorageChanged);document.removeEventListener?.('keydown',onGlobalKeydown);colorScheme?.removeEventListener?.('change',onSchemeChange);colorEditor?.destroy();flush();});
 document.addEventListener?.('keydown',onGlobalKeydown);
 async function refresh(){if(refreshing)return;refreshing=true;try{const [tab]=await chrome.tabs.query({active:true,currentWindow:true});const data=await chrome.runtime.sendMessage({type:'limit-live-overview',activeTabId:tab?.id});selectedTabId=data?.tabId??tab?.id??null;state=data?.state||null;render();}catch{state=null;render();}finally{refreshing=false;}}
 chrome.storage.onChanged.addListener(onStorageChanged);

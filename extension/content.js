@@ -193,7 +193,7 @@ const onFocus=()=>{if(stopped)return;request(0);publish(true)};
 const onOnline=()=>{if(!stopped)request(0)};
 const onOffline=()=>{if(stopped)return;monitor.emit({status:'offline'});schedule()};
 const onPageShow=()=>{if(!stopped)request(0)};
-const onPageHide=()=>{clearTimeout(pollTimer);clearTimeout(eventTimer);clearTimeout(generationTimer);eventTimer=null;generationTimer=null};
+const onPageHide=e=>{clearTimeout(pollTimer);clearTimeout(eventTimer);clearTimeout(generationTimer);eventTimer=null;generationTimer=null;if(e?.persisted===false)stop();};
 const onSchemeChange=()=>{if(!stopped)render()};
 const onRuntimeMessage=(message,_sender,respond)=>{
   if(stopped)return;

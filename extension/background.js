@@ -68,7 +68,7 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
   return false;
 });
 chrome.tabs.onActivated.addListener(info=>fire(async()=>{const data=await load();if(data.tabs[info.tabId]){data.selected=info.tabId;await store(data);await paint(data.tabs[info.tabId].state);}}));
-chrome.tabs.onRemoved.addListener(id=>fire(async()=>{const data=await load();delete data.tabs[id];painted.delete(id);if(Number(data.selected)===id){const next=Object.keys(data.tabs).sort((a,b)=>data.tabs[b].seenAt-data.tabs[a].seenAt)[0];data.selected=next===undefined?null:Number(next);}await store(data);await paint(data.tabs[data.selected]?.state||{status:'offline'});}));
+chrome.tabs.onRemoved.addListener(id=>fire(async()=>{const data=await load();if(!Object.prototype.hasOwnProperty.call(data.tabs,id))return;delete data.tabs[id];painted.delete(id);if(Number(data.selected)===id){const next=Object.keys(data.tabs).sort((a,b)=>data.tabs[b].seenAt-data.tabs[a].seenAt)[0];data.selected=next===undefined?null:Number(next);}await store(data);await paint(data.tabs[data.selected]?.state||{status:'offline'});}));
 chrome.tabs.onUpdated.addListener((id,change)=>{if(change.status!=='loading')return;fire(async()=>{const data=await load();if(!data.tabs[id])return;data.tabs[id].state=C.snapshot({status:'loading'});await store(data);await paint(data.tabs[id].state,id).catch(()=>{});if(Number(data.selected)===id)await paint(data.tabs[id].state);});});
 chrome.storage.onChanged?.addListener((changes,area)=>{if(area==='local'&&changes.limitLiveSettings){applySettings(changes.limitLiveSettings.newValue);langLoaded=true;fire(async()=>repaint(await load()));}});
 async function ensure(){await chrome.alarms.create('limit-live-freshness',{periodInMinutes:1});await repaint(await load());}

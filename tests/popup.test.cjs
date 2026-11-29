@@ -2,13 +2,15 @@ const {test}=require('node:test');const assert=require('node:assert/strict');con
 function popup(fail=false,initial,overviewState,{clipboardFails=false}={}){
  const elements=new Map(),saved=initial?{limitLiveSettings:initial}:{},writes=[],downloads=[],blobs=new Map(),events={},tabMessages=[];let changed,clipboardText='';
  const el=id=>{if(!elements.has(id))elements.set(id,{id,innerHTML:'',textContent:'',dataset:{},style:{setProperty(k,v){this[k]=v}},after(node){this.next=node},focus(){document.activeElement=this},select(){this.selected=true},scrollIntoView(){},click(){downloads.push({href:this.href,download:this.download})},remove(){},attrs:{},value:'',hidden:id==='prefs',disabled:false,min:'',max:'',setAttribute(k,v){this.attrs[k]=v},getAttribute(k){return this.attrs[k]},querySelector:()=>null});return elements.get(id)};
- const docListeners={};
+ const docListeners={},winListeners={};
  const document={activeElement:null,documentElement:{dataset:{},lang:''},head:{appendChild(){}},body:{appendChild(){}},createElement:tag=>el(tag==='a'?'download-link':'style'),getElementById:el,addEventListener(k,f){(docListeners[k]??=new Set()).add(f);this[k]=e=>{for(const fn of [...docListeners[k]])fn(e);};},removeEventListener(k,f){docListeners[k]?.delete(f);}};
  const defaultState={status:'current',updatedAt:Date.now(),usage:{plan:'business',windows:[{kind:'weekly',remaining:73.4,used:26.6,seconds:604800,resetAt:Date.now()+3.5*86400000}],additional:[]}};
  const clipboard={writeText:async text=>{if(clipboardFails)throw Error('blocked');clipboardText=text;},readText:async()=>{if(clipboardFails)throw Error('blocked');return clipboardText;}};
- const ctx=vm.createContext({Date,Intl,Blob,URL:{createObjectURL:blob=>{const url='blob:test-'+blobs.size;blobs.set(url,blob);return url},revokeObjectURL(){}},navigator:{language:'ru',clipboard},document,setTimeout,clearTimeout,setInterval(){},addEventListener:(k,f)=>events[k]=f,chrome:{i18n:{getUILanguage:()=> 'ru'},runtime:{getManifest:()=>({version:'1.9.3'}),sendMessage:async()=>({tabId:1,state:overviewState===undefined?defaultState:overviewState})},tabs:{query:async()=>[{id:1}],sendMessage:async(tabId,msg)=>{tabMessages.push({tabId,msg});return {ok:true}}},action:{getUserSettings:async()=>({isOnToolbar:true})},storage:{local:{get:async key=>({[key]:saved[key]}),set:async values=>{writes.push(values);if(fail)throw Error('denied');for(const k of Object.keys(values)){const oldValue=saved[k];saved[k]=values[k];changed?.({[k]:{oldValue,newValue:values[k]}},'local')}},remove:async key=>{const oldValue=saved[key];delete saved[key];changed?.({[key]:{oldValue,newValue:undefined}},'local')}},onChanged:{addListener:f=>changed=f}}}});
+ let darkMatches=true;const mediaListeners=new Set();
+ const matchMedia=()=>({get matches(){return darkMatches;},addEventListener(k,f){if(k==='change')mediaListeners.add(f);},removeEventListener(k,f){if(k==='change')mediaListeners.delete(f);}});
+ const ctx=vm.createContext({Date,Intl,Blob,URL:{createObjectURL:blob=>{const url='blob:test-'+blobs.size;blobs.set(url,blob);return url},revokeObjectURL(){}},navigator:{language:'ru',clipboard},matchMedia,document,setTimeout,clearTimeout,setInterval(){},addEventListener:(k,f)=>{winListeners[k]=f;events[k]=f;},chrome:{i18n:{getUILanguage:()=> 'ru'},runtime:{getManifest:()=>({version:'1.9.3'}),sendMessage:async()=>({tabId:1,state:overviewState===undefined?defaultState:overviewState})},tabs:{query:async()=>[{id:1}],sendMessage:async(tabId,msg)=>{tabMessages.push({tabId,msg});return {ok:true}}},action:{getUserSettings:async()=>({isOnToolbar:true})},storage:{local:{get:async key=>({[key]:saved[key]}),set:async values=>{writes.push(values);if(fail)throw Error('denied');for(const k of Object.keys(values)){const oldValue=saved[k];saved[k]=values[k];changed?.({[k]:{oldValue,newValue:values[k]}},'local')}},remove:async key=>{const oldValue=saved[key];delete saved[key];changed?.({[key]:{oldValue,newValue:undefined}},'local')}},onChanged:{addListener:f=>changed=f}}}});
  for(const file of ['core.js','ui.js','color-editor.js','popup.js'])vm.runInContext(fs.readFileSync(__dirname+'/../extension/'+file,'utf8'),ctx);
- const settle=async()=>{for(let i=0;i<8;i++)await new Promise(r=>setImmediate(r))};return {elements,saved,settle,writes,document,ctx,downloads,blobs,events,tabMessages,getClipboard:()=>clipboardText,setClipboard:v=>{clipboardText=v}};
+ const settle=async()=>{for(let i=0;i<8;i++)await new Promise(r=>setImmediate(r))};return {elements,saved,settle,writes,document,ctx,downloads,blobs,events,tabMessages,getClipboard:()=>clipboardText,setClipboard:v=>{clipboardText=v},setDark:v=>{darkMatches=v;for(const f of [...mediaListeners])f({matches:v});},mediaListenerCount:()=>mediaListeners.size};
 }
 test('popup displays real snapshot and exposes one set of mode controls',async()=>{const r=popup();await r.settle();assert.match(r.elements.get('meters').innerHTML,/73\.4%/);assert.doesNotMatch(r.elements.get('prefsHolder').innerHTML,/id="modePanel"/);assert.equal(r.elements.get('pin').hidden,true)});
 test('popup switches from icon-only back to the full panel',async()=>{const r=popup();await r.settle();await r.elements.get('modeIcon').onclick();assert.equal(r.saved.limitLiveSettings.hidden,true);assert.equal(r.elements.get('modeIcon').attrs['aria-checked'],'true');await r.elements.get('modePanel').onclick();assert.equal(r.saved.limitLiveSettings.hidden,false);assert.equal(r.saved.limitLiveSettings.collapsed,false)});
@@ -258,4 +260,38 @@ test('copy status button, C shortcut, 1-5 tab shortcuts, and live JSON summary p
  box.oninput({target:box});
  assert.match(r.elements.get('jsonSummary').textContent,/124 px/);
  assert.match(r.elements.get('jsonSummary').textContent,/Used/);
+});
+test('WCAG 2.2 accessibility semantics, dynamic labels, JSON aria-invalid, and listener cleanup work cleanly',async()=>{
+ const r=popup(false,undefined,{status:'current',updatedAt:Date.now(),usage:{plan:'business',windows:[{kind:'weekly',remaining:73.4,used:26.6,seconds:604800,resetAt:Date.now()+86400000}],additional:[{name:'Code review',windows:[{kind:'weekly',remaining:90,used:10,seconds:604800,resetAt:Date.now()+86400000}]}]}});
+ await r.settle();
+ assert.match(r.elements.get('app').innerHTML,/<h1 class="brand-title">Limit Live<\/h1>/);
+ assert.match(r.elements.get('additional').innerHTML,/<h2>Code review<\/h2>/);
+ assert.doesNotMatch(r.elements.get('additional').innerHTML,/<h4>/);
+ assert.equal(r.elements.get('settings').attrs['aria-expanded'],undefined);
+ assert.match(r.elements.get('app').innerHTML,/aria-keyshortcuts="c"/);
+ assert.match(r.elements.get('app').innerHTML,/aria-keyshortcuts="r"/);
+ assert.match(r.elements.get('prefsHolder').innerHTML,/aria-keyshortcuts="5"/);
+ r.elements.get('settings').onclick();
+ await r.elements.get('warningAt').onchange({target:{value:'0'}});
+ assert.equal(r.elements.get('warningAtRange').attrs['aria-valuetext'],'Off');
+ assert.match(r.elements.get('hex_warning').attrs['aria-label'],/Off/);
+ r.elements.get('toggleJsonBox').onclick();
+ const box=r.elements.get('settingsJsonBox');
+ box.value='{bad';box.oninput({target:box});
+ assert.equal(box.attrs['aria-invalid'],'true');
+ box.value=JSON.stringify(r.ctx.LimitLiveCore.exportAppearance({diameter:88},'1.9.3'));
+ box.oninput({target:box});
+ assert.equal(box.attrs['aria-invalid'],'false');
+ await r.elements.get('theme_system').onclick();
+ assert.ok(r.mediaListenerCount()>=1);
+ r.setDark(false);
+ assert.match(r.elements.get('appearancePreview').innerHTML,/#1f1f1f/);
+ r.events.pagehide();
+ assert.equal(r.mediaListenerCount(),0);
+ const css=r.ctx.LimitLiveUI.styles;
+ assert.match(css,/\.field-range\{[^}]*height:25px!important\}/);
+ assert.match(css,/\.open-link\{[^}]*min-height:26px/);
+ assert.match(css,/\.maker-credit\{[^}]*min-height:26px/);
+ assert.match(css,/\.tip-usage\{[^}]*min-height:24px/);
+ assert.match(css,/@media\(max-width:360px\)\{.*scroll-padding-top:84px/);
 });

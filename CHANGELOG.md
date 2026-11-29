@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.9.4 — 2026-11-30
+
+- **WCAG 2.2 AA Accessibility & Contrast:** Added logical `<h1>` popup brand title and `<h2>` additional-pool headings (zero skipped levels), removed invalid `aria-expanded` from `role="tab"`, added `aria-keyshortcuts` (`C`, `R`, `1–5`), dynamic `aria-label` / `aria-valuetext` (`Off` / `%`) for custom alert thresholds, `aria-describedby` + live `aria-invalid` validation on the JSON editor, and removed opacity dimming on `.reset-date` and `.color-rgb-readout` to keep >= 4.5:1 text contrast across themes.
+- **Target Size, Reflow & Sticky Focus Clearance:** Raised all interactive controls (`.field-range` sliders to `25 px`, `.open-link` and `.maker-credit` to `26 px`, footer icon buttons to `26×26 px`, `.tip-usage` to `24 px`) to meet WCAG 2.5.8 `>= 24×24 px`, and increased `<= 360 px` `scroll-padding-top` / `scroll-margin-top` to `84 px` so controls never scroll under the wrapped 74 px sticky Settings nav.
+- **On-Page Tooltip Keyboard & Focus Lifecycle:** Tabbing from the orb/pill into the hover tooltip (`Open Usage →`) keeps it open, pressing `Escape` inside the tooltip restores focus to the active widget handle (even inside closed Shadow DOM), popup `#resets` / `#additional` ticks preserve child link focus, and clipboard fallback explicitly focuses `#settingsJsonBox`.
+- **Listener & Background Efficiency:** Guarded `chrome.tabs.onRemoved` against untracked non-ChatGPT tabs (avoiding redundant session storage writes and badge repaints), synced popup `system` theme changes via `matchMedia` with `pagehide` cleanup, and stopped content-script timers/observers cleanly on non-persisted `pagehide`.
+- **Docs & Verification:** Refreshed `README.md` / `README.ru.md` with the step-by-step Settings Snapshot Copy/Paste workflow and shortcut table; verified with `npm run check`, **197** automated tests, `package.py` deterministic archive, and Headless Chromium live QA across `400×600`, `320×568` (EN/RU), and `200%` text scaling.
+
 ## 1.9.3 — 2026-11-30
 
 - **Remaining vs Used display mode (`metric`):** Added a segmented **Display** control (`Remaining` / `Used`, or `Остаток` / `Расход`) in **Settings → Widget** that updates Overview cards, progress bars, pacing markers, on-page orbs & pills, hover tooltips, live preview, toolbar badge/title, and JSON snapshots while keeping warning/critical alert logic tied to remaining allowance.

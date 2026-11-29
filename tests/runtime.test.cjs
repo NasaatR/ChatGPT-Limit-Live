@@ -12,10 +12,10 @@ function runtime({failure=0,storageFails=false,resetCount,detailsFailure=0,reset
  setTimeout:(fn,ms)=>{timers.set(++next,{fn,at:now+ms});return next},clearTimeout:id=>timers.delete(id),setInterval:(fn,ms)=>{timers.set(++next,{fn,at:now+ms,interval:ms});return next},clearInterval:id=>timers.delete(id),
  chrome:{i18n:{getUILanguage:()=> 'ru'},runtime:{id:'test',sendMessage:async message=>{requests.push({message});return {ok:true}},onMessage:{addListener:f=>listeners.chromeMessage=f}},storage:{local:{get:async key=>({[key]:storage[key]}),set:async obj=>{if(storageFails)throw Error('denied');const changes={};for(const [key,value]of Object.entries(obj)){changes[key]={oldValue:storage[key],newValue:structuredClone(value)};}Object.assign(storage,structuredClone(obj));changed?.(changes,'local');}},onChanged:{addListener:f=>changed=f}}},
  fetch:async(url,init)=>{requests.push({url,headers:init.headers,method:init.method});const details=url.endsWith('/rate-limit-reset-credits');const session=url.endsWith('/api/auth/session');return {ok:session||!(details?detailsFailure:failure),status:session?200:details?detailsFailure:failure,headers:new Headers({'content-type':'application/json','retry-after':'120'}),json:async()=>details?{available_count:resetCount,credits:[{id:'private-credit-id',status:'available',title:'Full reset',expires_at:new Date(resetExpiry??now+86400000).toISOString()}]}:session?{user:{id:user},account:{id:account},accessToken:'private-test-token'}:{plan_type:'business',rate_limit_reset_credits:resetCount===undefined?undefined:{available_count:resetCount},rate_limit:{primary_window:{used_percent:used,limit_window_seconds:604800,reset_at:now/1000+86400},secondary_window:fiveHourUsed===null?null:{used_percent:fiveHourUsed,limit_window_seconds:18000,reset_at:now/1000+7200}}}};}
- });context.window=context;context.addEventListener=(k,f)=>listeners[k]=f;context.postMessage=()=>{};
+ });context.window=context;context.addEventListener=(k,f)=>listeners[k]=f;context.removeEventListener=(k,f)=>{if(listeners[k]===f)delete listeners[k]};context.postMessage=()=>{};
  for(const path of ['core.js','ui.js','layout.js','pill.js','tooltip.js','content.js'])vm.runInContext(fs.readFileSync(__dirname+'/../extension/'+path,'utf8'),context,{filename:path});
  const settle=async()=>{for(let i=0;i<12;i++)await new Promise(r=>setImmediate(r))};
- return {els,root,storage,requests,context,settle,settings:async patch=>{await context.chrome.storage.local.set({limitLiveSettings:context.LimitLiveCore.settings({...storage.limitLiveSettings,...patch})});await settle()},resetCount:v=>resetCount=v,set:(a,u,v)=>{account=a;user=u;used=v},setFiveHour:v=>fiveHourUsed=v,failure:v=>failure=v,async advance(ms){now+=ms;for(const [id,t] of [...timers])if(t.at<=now){timers.delete(id);t.fn();if(t.interval)timers.set(id,{...t,at:now+t.interval})}await settle()},message(data){context.__deliver=listeners.message;context.__message={source:'limit-live-v1',...data};vm.runInContext("__deliver({source:window,origin:location.origin,data:__message})",context)},observer:()=>observer(),stop:v=>stops=v};
+ return {els,root,storage,requests,context,settle,settings:async patch=>{await context.chrome.storage.local.set({limitLiveSettings:context.LimitLiveCore.settings({...storage.limitLiveSettings,...patch})});await settle()},resetCount:v=>resetCount=v,set:(a,u,v)=>{account=a;user=u;used=v},setFiveHour:v=>fiveHourUsed=v,failure:v=>failure=v,async advance(ms){now+=ms;for(const [id,t] of [...timers])if(t.at<=now){timers.delete(id);t.fn();if(t.interval)timers.set(id,{...t,at:now+t.interval})}await settle()},message(data){context.__deliver=listeners.message;context.__message={source:'limit-live-v1',...data};vm.runInContext("__deliver({source:window,origin:location.origin,data:__message})",context)},pagehide(ev){listeners.pagehide?.(ev)},hasListener:k=>!!listeners[k],observer:()=>observer(),stop:v=>stops=v};
 }
 test('actual content script polls without a refresh click',async()=>{const r=runtime();await r.settle();assert.match(r.els.get('orbPercent').textContent,/80%/);assert.match(r.els.get('orb').attrs['aria-label'],/Weekly/);r.set('a1','u1',65);await r.advance(30000);assert.match(r.els.get('orbPercent').textContent,/35%/);assert.equal(r.requests.filter(r=>r.url?.endsWith('/wham/usage')).length,2)});
 test('actual content script detects a different signed-in user on next poll',async()=>{const r=runtime();await r.settle();r.set('a2','u2',90);await r.advance(30000);assert.match(r.els.get('orbPercent').textContent,/10%/);assert.doesNotMatch(r.els.get('orbPercent').textContent,/80%/)});
@@ -166,4 +166,31 @@ test('used metric mode, custom alert thresholds, and keyboard Enter tooltip pin 
  assert.equal(r.els.get('orbTooltip').hidden,true);
  await r.settings({warningAt:0,criticalAt:0});
  assert.equal(r.els.get('orb').dataset.tone,'normal');
+});
+test('focus moving into tooltip keeps it open and Escape restores focus to active orb',async()=>{
+ const r=runtime();await r.settle();
+ const tip=r.els.get('orbTooltip'),orb=r.els.get('orb'),cluster=r.els.get('orbCluster');
+ let focused=null;orb.focus=()=>{focused=orb};orb.matches=sel=>sel.includes('[tabindex]');
+ const tipLink={id:'tipLink'};
+ const origContains=tip.contains;tip.contains=node=>node===tipLink||origContains?.call(tip,node);
+ cluster.focusin({target:orb});await r.advance(250);
+ assert.equal(tip.hidden,false);
+ cluster.focusout({relatedTarget:tipLink});tip.focusin();await r.advance(200);
+ assert.equal(tip.hidden,false);
+ r.context.document.createElement().keydown({key:'Escape'});
+ assert.equal(tip.hidden,true);assert.equal(focused,orb);
+ tip.contains=origContains;
+});
+test('non-persisted pagehide disconnects observer and stops polling timers cleanly',async()=>{
+ const r=runtime();await r.settle();
+ const before=r.requests.filter(x=>x.url?.endsWith('/wham/usage')).length;
+ r.pagehide({persisted:true});
+ assert.equal(r.hasListener('message'),true);
+ await r.advance(60000);
+ assert.equal(r.requests.filter(x=>x.url?.endsWith('/wham/usage')).length,before);
+ r.pagehide({persisted:false});
+ assert.equal(r.hasListener('message'),false);
+ assert.equal(r.hasListener('pagehide'),false);
+ await r.advance(60000);
+ assert.equal(r.requests.filter(x=>x.url?.endsWith('/wham/usage')).length,before);
 });
