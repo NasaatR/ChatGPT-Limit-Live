@@ -1,9 +1,10 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');const vm=require('node:vm');const fs=require('node:fs');
-function popup(fail=false,initial){
+function popup(fail=false,initial,overviewState){
  const elements=new Map(),saved=initial?{limitLiveSettings:initial}:{},writes=[],downloads=[],blobs=new Map(),events={};let changed;
  const el=id=>{if(!elements.has(id))elements.set(id,{innerHTML:'',textContent:'',dataset:{},style:{setProperty(k,v){this[k]=v}},after(node){this.next=node},focus(){document.activeElement=this},scrollIntoView(){},click(){downloads.push({href:this.href,download:this.download})},remove(){},attrs:{},value:'',hidden:id==='prefs',setAttribute(k,v){this.attrs[k]=v},querySelector:()=>null});return elements.get(id)};
  const document={documentElement:{dataset:{},lang:''},head:{appendChild(){}},body:{appendChild(){}},createElement:tag=>el(tag==='a'?'download-link':'style'),getElementById:el,addEventListener(k,f){this[k]=f},removeEventListener(k,f){if(this[k]===f)delete this[k]}};
- const ctx=vm.createContext({Date,Intl,Blob,URL:{createObjectURL:blob=>{const url='blob:test-'+blobs.size;blobs.set(url,blob);return url},revokeObjectURL(){}},navigator:{language:'ru'},document,setTimeout,clearTimeout,setInterval(){},addEventListener:(k,f)=>events[k]=f,chrome:{i18n:{getUILanguage:()=> 'ru'},runtime:{getManifest:()=>({version:'1.8.0'}),sendMessage:async()=>({tabId:1,state:{status:'current',updatedAt:Date.now(),usage:{plan:'business',windows:[{kind:'weekly',remaining:73.4,seconds:604800,resetAt:Date.now()+86400000}],additional:[]}}})},tabs:{query:async()=>[{id:1}]},action:{getUserSettings:async()=>({isOnToolbar:true})},storage:{local:{get:async key=>({[key]:saved[key]}),set:async values=>{writes.push(values);if(fail)throw Error('denied');for(const k of Object.keys(values)){const oldValue=saved[k];saved[k]=values[k];changed?.({[k]:{oldValue,newValue:values[k]}},'local')}}},onChanged:{addListener:f=>changed=f}}}});
+ const defaultState={status:'current',updatedAt:Date.now(),usage:{plan:'business',windows:[{kind:'weekly',remaining:73.4,seconds:604800,resetAt:Date.now()+86400000}],additional:[]}};
+ const ctx=vm.createContext({Date,Intl,Blob,URL:{createObjectURL:blob=>{const url='blob:test-'+blobs.size;blobs.set(url,blob);return url},revokeObjectURL(){}},navigator:{language:'ru'},document,setTimeout,clearTimeout,setInterval(){},addEventListener:(k,f)=>events[k]=f,chrome:{i18n:{getUILanguage:()=> 'ru'},runtime:{getManifest:()=>({version:'1.8.0'}),sendMessage:async()=>({tabId:1,state:overviewState===undefined?defaultState:overviewState})},tabs:{query:async()=>[{id:1}]},action:{getUserSettings:async()=>({isOnToolbar:true})},storage:{local:{get:async key=>({[key]:saved[key]}),set:async values=>{writes.push(values);if(fail)throw Error('denied');for(const k of Object.keys(values)){const oldValue=saved[k];saved[k]=values[k];changed?.({[k]:{oldValue,newValue:values[k]}},'local')}}},onChanged:{addListener:f=>changed=f}}}});
  for(const file of ['core.js','ui.js','color-editor.js','popup.js'])vm.runInContext(fs.readFileSync(__dirname+'/../extension/'+file,'utf8'),ctx);
  const settle=async()=>{for(let i=0;i<8;i++)await new Promise(r=>setImmediate(r))};return {elements,saved,settle,writes,document,ctx,downloads,blobs,events};
 }
@@ -59,4 +60,21 @@ test('Enter on a short HEX input normalizes its displayed value',async()=>{
  const r=popup();await r.settle();const input=r.elements.get('hex_percent');input.value='#abc';r.document.activeElement=input;
  await input.onkeydown({key:'Enter',preventDefault(){}});
  assert.equal(input.value,'#aabbcc');assert.equal(r.saved.limitLiveSettings.colorOverrides.percent,'#aabbcc');
+});
+test('mode segmented controls support keyboard navigation',async()=>{
+ const r=popup();await r.settle();
+ r.elements.get('modePanel').onkeydown({key:'ArrowRight',preventDefault(){}});await r.settle();
+ assert.equal(r.saved.limitLiveSettings.collapsed,true);assert.equal(r.document.activeElement,r.elements.get('modeCompact'));
+ r.elements.get('modeCompact').onkeydown({key:'End',preventDefault(){}});await r.settle();
+ assert.equal(r.saved.limitLiveSettings.hidden,true);assert.equal(r.document.activeElement,r.elements.get('modeIcon'));
+ r.elements.get('modeIcon').onkeydown({key:'Home',preventDefault(){}});await r.settle();
+ assert.equal(r.saved.limitLiveSettings.hidden,false);assert.equal(r.saved.limitLiveSettings.collapsed,false);assert.equal(r.document.activeElement,r.elements.get('modePanel'));
+});
+test('popup differentiates loading, error and empty states with aria-busy',async()=>{
+ const loading=popup(false,undefined,{status:'loading',usage:null});await loading.settle();
+ assert.match(loading.elements.get('meters').innerHTML,/data-state="loading"/);assert.equal(loading.elements.get('meters').attrs['aria-busy'],'true');
+ const err=popup(false,undefined,{status:'offline',usage:null});await err.settle();
+ assert.match(err.elements.get('meters').innerHTML,/data-state="error"/);assert.equal(err.elements.get('meters').attrs['aria-busy'],'false');
+ const empty=popup(false,undefined,null);await empty.settle();
+ assert.match(empty.elements.get('meters').innerHTML,/data-state="empty"/);assert.equal(empty.elements.get('meters').attrs['aria-busy'],'false');
 });
