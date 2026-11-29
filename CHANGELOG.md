@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.9.1 — 2026-11-29
+
+- Move `7d` / `5h` (`7д` / `5ч`) period labels cleanly below the circular rings (4 px gap, zero arc overlap) and add a **7d / 5h labels** toggle in Settings → Widget.
+- Anchor hover/click details to the unified dual-widget cluster (`orbCluster` / `pillCluster`) so one single shared tooltip opens without jumping or reopening between Weekly and 5-hour widgets.
+- Switch all dark and light neutral backgrounds, panels, borders, tracks and badge neutrals to strictly neutral monochrome (`R=G=B`, zero blue/slate tint); reserve color strictly for functional accents and alerts.
+- Replace raw number inputs across Settings (Circle size in Widget, Arc width, Number size, Background opacity, Tooltip text size, Tooltip width, Tooltip delay, Refresh interval) with smooth range sliders paired with compact exact inputs.
+- Validation: 177 automated tests, JS syntax checks, and browser visual QA confirming 0 px ring overlap, pure R=G=B neutral tokens, and clean slider layout.
+
 ## 1.9.0 — 2026-11-29
 
 - Add a companion **5-hour mini widget** right beside the primary Weekly circle (and a companion mini pill in Pill mode) whenever the server reports a secondary 5-hour window. Weekly-only accounts continue to show only the single weekly circle without fabricating a 5-hour meter.

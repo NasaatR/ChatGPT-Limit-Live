@@ -2,7 +2,7 @@
 
 A small Chrome extension that shows your remaining **Work / Codex** allowance on ChatGPT — automatically, with account-aware server data.
 
-**[Download v1.9.0 ZIP](https://github.com/NasaatR/ChatGPT-Limit-Live/raw/refs/heads/main/downloads/ChatGPT-Limit-Live-v1.9.0.zip)** · [Русская инструкция](README.ru.md) · [Version history](CHANGELOG.md)
+**[Download v1.9.1 ZIP](https://github.com/NasaatR/ChatGPT-Limit-Live/raw/refs/heads/main/downloads/ChatGPT-Limit-Live-v1.9.1.zip)** · [Русская инструкция](README.ru.md) · [Version history](CHANGELOG.md)
 
 **Start here:** [Installation](#install) · [How to use](#use) · [Accuracy and privacy](#accuracy-and-privacy) · [Русский](README.ru.md)
 

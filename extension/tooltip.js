@@ -11,7 +11,7 @@ class HoverDetails {
       on(target,'pointerenter',()=>{this.hovered=true;this.dismissed=false;this.active=target;this.schedule()});
       on(target,'pointerleave',()=>{this.hovered=false;this.dismissed=false;if(!this.pinned)this.scheduleHide()});
       on(target,'focusin',()=>{this.active=target;this.schedule()});
-      on(target,'focusout',()=>{this.dismissed=false;if(!this.pinned)this.scheduleHide()});
+      on(target,'focusout',e=>{if(e?.relatedTarget&&target.contains?.(e.relatedTarget))return;this.dismissed=false;if(!this.pinned)this.scheduleHide()});
       on(target,'pointerdown',e=>{down=pinSet.has(target)?{x:e?.clientX??0,y:e?.clientY??0}:null;if(!this.pinned)this.hide()});
       on(target,'pointerup',e=>{
         if(down&&Math.hypot((e?.clientX??down.x)-down.x,(e?.clientY??down.y)-down.y)<3&&this.host.dataset.dragging!=='yes'){

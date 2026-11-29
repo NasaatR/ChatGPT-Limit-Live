@@ -2,7 +2,8 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');const vm=require('node:vm');const fs=require('node:fs');const {webcrypto}=require('node:crypto');
 function runtime({failure=0,storageFails=false,resetCount,detailsFailure=0,resetExpiry,fiveHourUsed=null}={}){
  let now=1800000000000,account='a1',user='u1',used=20,stops=false,next=0;const timers=new Map(),els=new Map(),listeners={},storage={},requests=[];let observer,changed;
- const element=id=>{if(!els.has(id))els.set(id,{textContent:'',innerHTML:'',dataset:{},value:'',hidden:false,attrs:{},setAttribute(k,v){this.attrs[k]=v},addEventListener(k,v){this[k]=v},getBoundingClientRect(){return {left:488,top:348,width:300,height:240}},style:{setProperty(k,v){this[k]=v},getPropertyValue(k){return this[k]||''}}});return els.get(id)};
+ const clusterOf=id=>['orb','orbMini'].includes(id)?'orbCluster':['pillShell','pillMiniShell'].includes(id)?'pillCluster':null;
+ const element=id=>{if(!els.has(id)){const parent=clusterOf(id);const node={textContent:'',innerHTML:'',dataset:{},value:'',hidden:false,attrs:{},setAttribute(k,v){this.attrs[k]=v},addEventListener(k,v){const prev=this[k];this[k]=prev?(...args)=>{prev(...args);return v(...args)}:v},contains(child){return id==='orbCluster'&&(child===els.get('orb')||child===els.get('orbMini'));},getBoundingClientRect(){return {left:488,top:348,width:300,height:240}},style:{setProperty(k,v){this[k]=v},getPropertyValue(k){return this[k]||''}}};if(parent){for(const ev of ['pointerenter','pointerleave','focusin','focusout','pointerdown','pointerup'])node[ev]=(...args)=>els.get(parent)?.[ev]?.(...args);}els.set(id,node);}return els.get(id)};
  const root={getElementById:element,innerHTML:''};const host={...element('host'),isConnected:false,attachShadow:()=>root};
  class FakeDate extends Date {constructor(...args){super(...(args.length?args:[now]))}static now(){return now}}
  const doc={hidden:false,documentElement:{appendChild(){host.isConnected=true}},createElement:()=>host,querySelector:()=>stops?{}:null,addEventListener:(k,f)=>listeners[k]=f,removeEventListener:(k,f)=>{if(listeners[k]===f)delete listeners[k]}};
@@ -139,4 +140,14 @@ test('clicking an orb pins tooltip open immediately and Escape dismisses it',asy
  assert.equal(r.els.get('orbTooltip').hidden,false);
  r.context.document.createElement().keydown({key:'Escape'});
  assert.equal(r.els.get('orbTooltip').hidden,true);
+});
+test('shared cluster tooltip stays steady across orb focus transitions and period tags can be hidden',async()=>{
+ const r=runtime({fiveHourUsed:70});await r.settle();
+ r.els.get('orbCluster').focusin();await r.advance(250);
+ assert.equal(r.els.get('orbTooltip').hidden,false);
+ r.els.get('orbCluster').focusout({relatedTarget:r.els.get('orbMini')});await r.advance(200);
+ assert.equal(r.els.get('orbTooltip').hidden,false);
+ assert.equal(r.els.get('orbTag').hidden,false);assert.equal(r.els.get('orbMiniTag').hidden,false);
+ await r.settings({showPeriodTags:false});
+ assert.equal(r.els.get('orbMini').hidden,false);assert.equal(r.els.get('orbTag').hidden,true);assert.equal(r.els.get('orbMiniTag').hidden,true);
 });

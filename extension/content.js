@@ -135,11 +135,14 @@ function render(){
   css('--tip-font',cfg.tooltipFontSize+'px');css('--tip-width',cfg.tooltipWidth+'px');
   css('--number-scale',cfg.numberScale);css('--number-weight',cfg.fontWeight);css('--ring-px',cfg.ringWidth+'px');css('--text-factor',Math.max(1.5,model.percent.length*.58));
   css('--mini-diameter',miniSize.diameter+'px');css('--mini-ring-px',miniSize.ringWidth+'px');css('--mini-text-factor',Math.max(1.5,(mini?.percent||'…').length*.58));
-  paintOrb(refs.orb,refs.orbPercent,refs.orbTag,refs.ringSvg,refs.ringTrack,refs.ringProgress,model,cfg.diameter,cfg.ringWidth,dual,primaryTone);
+  const showTags=dual&&cfg.showPeriodTags;
+  paintOrb(refs.orb,refs.orbPercent,refs.orbTag,refs.ringSvg,refs.ringTrack,refs.ringProgress,model,cfg.diameter,cfg.ringWidth,showTags,primaryTone);
+  setData(refs.orbSlot,'tone',primaryTone);
   setAttr(refs.orb,'aria-label',`${model.title.replace(/\n/g,'. ')}${storageError?'. '+t.notSaved:''}`);
-  refs.orbMini.hidden=!dual;
+  refs.orbMiniSlot.hidden=!dual;refs.orbMini.hidden=!dual;
   if(dual){
-    paintOrb(refs.orbMini,refs.orbMiniPercent,refs.orbMiniTag,refs.miniRingSvg,refs.miniRingTrack,refs.miniRingProgress,mini,miniSize.diameter,miniSize.ringWidth,true,miniTone);
+    paintOrb(refs.orbMini,refs.orbMiniPercent,refs.orbMiniTag,refs.miniRingSvg,refs.miniRingTrack,refs.miniRingProgress,mini,miniSize.diameter,miniSize.ringWidth,showTags,miniTone);
+    setData(refs.orbMiniSlot,'tone',miniTone);
     setAttr(refs.orbMini,'aria-label',mini.title.replace(/\n/g,'. '));
   }
   setAttr(refs.pillShell,'aria-label',t.drag);setAttr(refs.pill,'aria-label',model.title.replace(/\n/g,'. ')+'. '+t.expand);
@@ -154,7 +157,7 @@ function render(){
     setText(refs.pillMini,`${mini.tag||mini.label} · ${mini.percent}${mini.stale?' · ?':''}`);
     pillMiniRing?.update(mini,{...cfg,ringWidth:miniSize.ringWidth});
   }
-  const layoutKey=`${cfg.diameter}:${cfg.collapsed}:${cfg.position}:${cfg.widgetLayout}:${dual}:${cfg.point?.x??''}:${cfg.point?.y??''}`;
+  const layoutKey=`${cfg.diameter}:${cfg.collapsed}:${cfg.position}:${cfg.widgetLayout}:${dual}:${cfg.showPeriodTags}:${cfg.point?.x??''}:${cfg.point?.y??''}`;
   if(layoutKey!==lastLayoutKey){lastLayoutKey=layoutKey;layout?.update();}
   hoverDetails?.update();
 }
@@ -163,8 +166,8 @@ function mount(){
   if(stopped||host?.isConnected)return;
   if(!host){
     host=document.createElement('div');host.id='chatgpt-limit-live';host.style.cssText='position:fixed;z-index:2147483000;display:block';root=host.attachShadow({mode:'closed'});
-    root.innerHTML=`<style>${UI.styles}</style><div class="pill-cluster" id="pillCluster"><div class="pill-shell" id="pillShell" tabindex="0" role="group" aria-label="${UI.t.drag}"><svg class="pill-ring" id="pillRingSvg" aria-hidden="true"><path class="pill-ring-track" id="pillRingTrack"/><path class="pill-ring-progress" id="pillRingProgress" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><div class="pill" id="pill" role="button" tabindex="0" aria-label="${UI.t.expand}"></div></div><div class="pill-shell pill-mini" id="pillMiniShell" tabindex="0" role="group" aria-label="${UI.t.drag}" hidden><svg class="pill-ring" id="pillMiniRingSvg" aria-hidden="true"><path class="pill-ring-track" id="pillMiniRingTrack"/><path class="pill-ring-progress" id="pillMiniRingProgress" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><div class="pill" id="pillMini" role="button" tabindex="0" aria-label="${UI.t.expand}"></div></div></div><div class="orb-cluster" id="orbCluster"><article class="orb orb-primary" id="orb" tabindex="0" role="group" aria-describedby="orbTooltip"><svg class="orb-ring" id="ringSvg" viewBox="0 0 50 50" aria-hidden="true"><circle class="ring-track" id="ringTrack"/><circle class="ring-progress" id="ringProgress" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><div class="orb-center"><strong class="orb-number" id="orbPercent">…</strong></div><span class="orb-tag" id="orbTag" aria-hidden="true" hidden></span></article><article class="orb orb-mini" id="orbMini" tabindex="0" role="group" aria-describedby="orbTooltip" hidden><svg class="orb-ring" id="miniRingSvg" viewBox="0 0 38 38" aria-hidden="true"><circle class="ring-track" id="miniRingTrack"/><circle class="ring-progress" id="miniRingProgress" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><div class="orb-center"><strong class="orb-number" id="orbMiniPercent">…</strong></div><span class="orb-tag" id="orbMiniTag" aria-hidden="true"></span></article></div><div class="orb-tooltip" id="orbTooltip" role="dialog" aria-label="Work / Codex" hidden></div>`;
-    for(const id of ['orb','orbPercent','orbTag','ringSvg','ringProgress','ringTrack','orbMini','orbMiniPercent','orbMiniTag','miniRingSvg','miniRingProgress','miniRingTrack','pill','pillShell','pillRingSvg','pillRingTrack','pillRingProgress','pillMini','pillMiniShell','pillMiniRingSvg','pillMiniRingTrack','pillMiniRingProgress','orbTooltip'])refs[id]=root.getElementById(id);
+    root.innerHTML=`<style>${UI.styles}</style><div class="pill-cluster" id="pillCluster"><div class="pill-shell" id="pillShell" tabindex="0" role="group" aria-label="${UI.t.drag}"><svg class="pill-ring" id="pillRingSvg" aria-hidden="true"><path class="pill-ring-track" id="pillRingTrack"/><path class="pill-ring-progress" id="pillRingProgress" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><div class="pill" id="pill" role="button" tabindex="0" aria-label="${UI.t.expand}"></div></div><div class="pill-shell pill-mini" id="pillMiniShell" tabindex="0" role="group" aria-label="${UI.t.drag}" hidden><svg class="pill-ring" id="pillMiniRingSvg" aria-hidden="true"><path class="pill-ring-track" id="pillMiniRingTrack"/><path class="pill-ring-progress" id="pillMiniRingProgress" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><div class="pill" id="pillMini" role="button" tabindex="0" aria-label="${UI.t.expand}"></div></div></div><div class="orb-cluster" id="orbCluster"><div class="orb-slot" id="orbSlot"><article class="orb orb-primary" id="orb" tabindex="0" role="group" aria-describedby="orbTooltip"><svg class="orb-ring" id="ringSvg" viewBox="0 0 50 50" aria-hidden="true"><circle class="ring-track" id="ringTrack"/><circle class="ring-progress" id="ringProgress" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><div class="orb-center"><strong class="orb-number" id="orbPercent">…</strong></div></article><span class="orb-tag" id="orbTag" aria-hidden="true" hidden></span></div><div class="orb-slot slot-mini" id="orbMiniSlot" hidden><article class="orb orb-mini" id="orbMini" tabindex="0" role="group" aria-describedby="orbTooltip"><svg class="orb-ring" id="miniRingSvg" viewBox="0 0 38 38" aria-hidden="true"><circle class="ring-track" id="miniRingTrack"/><circle class="ring-progress" id="miniRingProgress" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><div class="orb-center"><strong class="orb-number" id="orbMiniPercent">…</strong></div></article><span class="orb-tag" id="orbMiniTag" aria-hidden="true"></span></div></div><div class="orb-tooltip" id="orbTooltip" role="dialog" aria-label="Work / Codex" hidden></div>`;
+    for(const id of ['orbCluster','orbSlot','orb','orbPercent','orbTag','ringSvg','ringProgress','ringTrack','orbMiniSlot','orbMini','orbMiniPercent','orbMiniTag','miniRingSvg','miniRingProgress','miniRingTrack','pillCluster','pill','pillShell','pillRingSvg','pillRingTrack','pillRingProgress','pillMini','pillMiniShell','pillMiniRingSvg','pillMiniRingTrack','pillMiniRingProgress','orbTooltip'])refs[id]=root.getElementById(id);
     pillRing=new globalThis.LimitLivePill(refs.pillShell,refs.pillRingSvg,refs.pillRingTrack,refs.pillRingProgress);
     pillMiniRing=new globalThis.LimitLivePill(refs.pillMiniShell,refs.pillMiniRingSvg,refs.pillMiniRingTrack,refs.pillMiniRingProgress);
     for(const pill of [refs.pill,refs.pillMini]){
@@ -172,7 +175,7 @@ function mount(){
       pill.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setMode('panel')}});
     }
     layout=new globalThis.LimitLiveLayout(host,[refs.orb,refs.orbMini,refs.pillShell,refs.pillMiniShell],()=>cfg,(patch,persist)=>{cfg=C.settings({...cfg,...patch});if(persist)save()});
-    hoverDetails=new globalThis.LimitLiveTooltip(host,[refs.orb,refs.orbMini,refs.pillShell,refs.pillMiniShell],refs.orbTooltip,()=>({...publicState(),error:storageError?t.notSaved:''}),()=>cfg,[refs.orb,refs.orbMini]);
+    hoverDetails=new globalThis.LimitLiveTooltip(host,[refs.orbCluster,refs.pillCluster],refs.orbTooltip,()=>({...publicState(),error:storageError?t.notSaved:''}),()=>cfg,[refs.orbCluster]);
   }
   lastLayoutKey='';document.documentElement.appendChild(host);render();
 }

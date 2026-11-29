@@ -10,3 +10,10 @@ test('contrast calculation identifies unreadable manual colors',()=>{assert.equa
 
 test('v1.3 default migrates to fifty without resetting manual colors, theme or position',()=>{const s=C.settings({appearanceVersion:2,diameter:90,theme:'light',colorOverrides:{ring:'#123456'},point:{x:.3,y:.8}});assert.equal(s.diameter,50);assert.equal(s.theme,'light');assert.equal(s.colors.ring,'#123456');assert.equal(s.point.x,.3);assert.equal(C.settings({appearanceVersion:3,diameter:90}).diameter,90)});
 test('new pixel bounds clamp migrated values and fit thick arcs to small circles',()=>{assert.equal(C.settings({diameter:24}).diameter,32);assert.equal(C.settings({diameter:320}).diameter,150);assert.equal(C.settings({diameter:32,ringWidth:12}).ringWidth,4)});
+test('default dark and light palettes are pure neutral monochrome on all non-accent colors',()=>{
+  const isNeutral=hex=>/^#([0-9a-f]{2})\1\1$/.test(hex);
+  for(const theme of ['dark','light']){
+    const p=C.palette(theme,theme==='dark');
+    for(const key of ['percent','ring','background','pill','pillText','tooltip','tooltipText','tooltipBorder','track'])assert.ok(isNeutral(p[key]),`${theme}.${key}=${p[key]} should be pure monochrome`);
+  }
+});

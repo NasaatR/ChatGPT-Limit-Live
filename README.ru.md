@@ -1,6 +1,6 @@
-# ChatGPT Limit Live — 1.9.0
+# ChatGPT Limit Live — 1.9.1
 
-**[Скачать ZIP v1.9.0](https://github.com/NasaatR/ChatGPT-Limit-Live/raw/refs/heads/main/downloads/ChatGPT-Limit-Live-v1.9.0.zip)** · [История версий](CHANGELOG.md)
+**[Скачать ZIP v1.9.1](https://github.com/NasaatR/ChatGPT-Limit-Live/raw/refs/heads/main/downloads/ChatGPT-Limit-Live-v1.9.1.zip)** · [История версий](CHANGELOG.md)
 
 Расширение Chrome автоматически показывает остаток общего лимита **Work / Codex** на ChatGPT — сразу оба окна (недельное и 5-часовое), если аккаунт их возвращает.
 

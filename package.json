@@ -1,6 +1,6 @@
 {
   "name": "chatgpt-limit-live",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "private": true,
   "description": "Automatic account-aware Work/Codex allowance display for ChatGPT",
   "license": "MIT",

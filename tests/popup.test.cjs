@@ -99,3 +99,18 @@ test('popup renders side-by-side dual quota cards and exposes 5-hour mini widget
  await r.elements.get('showFiveHour').onchange({target:{checked:false}});
  assert.equal(r.saved.limitLiveSettings.showFiveHour,false);assert.doesNotMatch(r.elements.get('appearancePreview').innerHTML,/preview-mini/);
 });
+test('settings sliders adjust geometry, tooltip, interval and circle size cleanly',async()=>{
+ const r=popup();await r.settle();r.elements.get('settings').onclick();
+ await r.elements.get('diameterPrefRange').onchange({target:{value:'72'}});
+ assert.equal(r.saved.limitLiveSettings.diameter,72);assert.equal(r.elements.get('diameter').value,'72');
+ await r.elements.get('ringWidthRange').onchange({target:{value:'6'}});
+ assert.equal(r.saved.limitLiveSettings.ringWidth,6);assert.equal(r.elements.get('ringWidth').value,'6');
+ await r.elements.get('numberScaleRange').onchange({target:{value:'40'}});
+ assert.equal(r.saved.limitLiveSettings.numberScale,.4);
+ await r.elements.get('tooltipWidthRange').onchange({target:{value:'360'}});
+ assert.equal(r.saved.limitLiveSettings.tooltipWidth,360);
+ await r.elements.get('intervalRange').onchange({target:{value:'90'}});
+ assert.equal(r.saved.limitLiveSettings.interval,90);
+ await r.elements.get('showPeriodTags').onchange({target:{checked:false}});
+ assert.equal(r.saved.limitLiveSettings.showPeriodTags,false);
+});
