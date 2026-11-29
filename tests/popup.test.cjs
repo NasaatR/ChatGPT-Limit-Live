@@ -78,3 +78,12 @@ test('popup differentiates loading, error and empty states with aria-busy',async
  const empty=popup(false,undefined,null);await empty.settle();
  assert.match(empty.elements.get('meters').innerHTML,/data-state="empty"/);assert.equal(empty.elements.get('meters').attrs['aria-busy'],'false');
 });
+test('shared styles include hover/active feedback, focus-visible rings and universal reduced-motion fallback',()=>{
+ const r=popup();const css=r.ctx.LimitLiveUI.styles;
+ assert.match(css,/:focus-visible/);
+ assert.match(css,/\.orb:focus-visible,\.pill-shell:focus-visible/);
+ assert.match(css,/button:active:not\(:disabled\)/);
+ assert.match(css,/@keyframes panelIn/);
+ assert.match(css,/@keyframes editorIn/);
+ assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\*,\*::before,\*::after\{animation:none!important;transition:none!important\}\}/);
+});
