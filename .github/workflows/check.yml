@@ -1,0 +1,55 @@
+name: Check extension
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Syntax check extension scripts
+        run: npm run check
+
+      - name: Run test suite
+        run: npm test
+
+      - name: Validate manifest and packaging
+        run: |
+          node -e "
+            const assert = require('node:assert/strict');
+            const fs = require('node:fs');
+            const path = require('node:path');
+            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+            const manifest = JSON.parse(fs.readFileSync('extension/manifest.json', 'utf8'));
+            assert.equal(manifest.manifest_version, 3);
+            assert.equal(manifest.version, pkg.version);
+            assert.ok(fs.existsSync(path.join('extension', manifest.action.default_popup)));
+            assert.ok(fs.existsSync(path.join('extension', manifest.background.service_worker)));
+            for (const icon of Object.values(manifest.icons || {})) {
+              assert.ok(fs.existsSync(path.join('extension', icon)), icon);
+            }
+            for (const cs of manifest.content_scripts || []) {
+              for (const f of [...(cs.js || []), ...(cs.css || [])]) {
+                assert.ok(fs.existsSync(path.join('extension', f)), f);
+              }
+            }
+          "
+          python3 package.py
