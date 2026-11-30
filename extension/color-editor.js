@@ -45,6 +45,7 @@ class ColorEditor {
           num.setAttribute?.('aria-invalid','false');this.error('');return applyChannel(n,0);
         };
         num.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();return num.onchange(e);}};
+        num.addEventListener?.('wheel',()=>{if(this.root.activeElement===num)num.blur?.();},{passive:true});
       }
     }
     UI.colorSamples.forEach((hex,i)=>this.q('colorSample'+i).onclick=()=>this.key&&this.commit(this.key,hex));

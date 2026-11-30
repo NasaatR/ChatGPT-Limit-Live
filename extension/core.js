@@ -43,7 +43,7 @@ function color(value){
   }
   return null;
 }
-const DEFAULTS={appearanceVersion:6,diameter:50,theme:'dark',language:'en',scale:1,position:'right',interval:30,collapsed:false,hidden:false,point:null,colorOverrides:{},ringWidth:5,numberScale:.34,decimals:1,backgroundOpacity:100,fontWeight:700,roundCaps:true,track:true,shadow:true,adaptiveColors:true,warningAt:30,criticalAt:10,metric:'remaining',showFiveHour:true,showPeriodTags:true,showPacing:true,widgetLayout:'row',tooltip:true,tooltipDelay:250,tooltipFontSize:14,tooltipWidth:300};
+const DEFAULTS={appearanceVersion:6,diameter:50,theme:'dark',language:'en',scale:1,position:'right',interval:30,badgeSource:'weekly',collapsed:false,hidden:false,point:null,colorOverrides:{},ringWidth:5,numberScale:.34,decimals:1,backgroundOpacity:100,fontWeight:700,roundCaps:true,track:true,shadow:true,adaptiveColors:true,warningAt:30,criticalAt:10,metric:'remaining',showFiveHour:true,showPeriodTags:true,showPacing:true,widgetLayout:'row',tooltip:true,tooltipDelay:250,tooltipFontSize:14,tooltipWidth:300};
 const NUMERIC_SPECS={
   diameter:{default:50,rail:[32,150],limits:[20,400],step:1,integer:true,unit:'px'},
   ringWidth:{default:5,rail:[1,12],limits:[.5,40],step:.5,integer:false,unit:'px'},
@@ -79,13 +79,13 @@ function settings(input={}) {
   const colors={...palette(theme),...colorOverrides};
   const warningAt=Math.round(bounded('warningAt',0,95,30));
   const criticalAt=Math.min(warningAt,Math.round(bounded('criticalAt',0,90,10)));
-  return {appearanceVersion:6,diameter,theme,language:['en','ru','system'].includes(s.language)?s.language:'en',scale:[.9,1,1.1].includes(s.scale)?s.scale:1,position:['left','right'].includes(s.position)?s.position:'right',interval:Math.round(bounded('interval',30,3600,30)),collapsed:s.collapsed===true,hidden:s.hidden===true,point,
+  return {appearanceVersion:6,diameter,theme,language:['en','ru','system'].includes(s.language)?s.language:'en',scale:[.9,1,1.1].includes(s.scale)?s.scale:1,position:['left','right'].includes(s.position)?s.position:'right',interval:Math.round(bounded('interval',30,3600,30)),badgeSource:['weekly','fiveHour','lowest'].includes(s.badgeSource)?s.badgeSource:'weekly',collapsed:s.collapsed===true,hidden:s.hidden===true,point,
     colors,colorOverrides,ringWidth:Math.min(Math.floor(diameter/4)/2,oldAppearance&&s.ringWidth===3?5:bounded('ringWidth',.5,40,5)),numberScale:bounded('numberScale',.10,.75,.34),decimals:[0,1,2].includes(s.decimals)?s.decimals:1,
     backgroundOpacity:bounded('backgroundOpacity',0,100,100),fontWeight:preBold&&(s.fontWeight===500||oldAppearance&&s.fontWeight===600)?700:[400,500,600,700].includes(s.fontWeight)?s.fontWeight:700,roundCaps:s.roundCaps!==false,track:oldAppearance||s.track!==false,shadow:oldAppearance||s.shadow!==false,adaptiveColors:preAdaptive||s.adaptiveColors!==false,warningAt,criticalAt,metric:['remaining','used'].includes(s.metric)?s.metric:'remaining',showFiveHour:s.showFiveHour!==false,showPeriodTags:s.showPeriodTags!==false,showPacing:s.showPacing!==false,widgetLayout:['row','column'].includes(s.widgetLayout)?s.widgetLayout:'row',tooltip:s.tooltip!==false,tooltipDelay:Math.round(bounded('tooltipDelay',0,10000,250)),tooltipFontSize:Math.round(bounded('tooltipFontSize',9,36,14)),tooltipWidth:Math.round(bounded('tooltipWidth',160,720,300))};
 }
 function resetAppearance(input){const previous=settings(input);return settings({...previous,appearanceVersion:6,diameter:50,theme:'dark',scale:1,ringWidth:5,numberScale:.34,decimals:1,backgroundOpacity:100,fontWeight:700,roundCaps:true,track:true,shadow:true,adaptiveColors:true,warningAt:30,criticalAt:10,metric:'remaining',showFiveHour:true,showPeriodTags:true,showPacing:true,widgetLayout:'row',tooltip:true,tooltipDelay:250,tooltipFontSize:14,tooltipWidth:300,colorOverrides:{}});}
 const BASE_SETTINGS_KEYS=['appearanceVersion','diameter','theme','language','scale','position','interval','collapsed','hidden','point','colorOverrides','ringWidth','numberScale','decimals','backgroundOpacity','fontWeight','roundCaps','track','shadow','adaptiveColors','tooltip','tooltipDelay','tooltipFontSize','tooltipWidth'];
-const SETTINGS_KEYS=[...BASE_SETTINGS_KEYS,'showFiveHour','showPeriodTags','showPacing','widgetLayout','warningAt','criticalAt','metric'];
+const SETTINGS_KEYS=[...BASE_SETTINGS_KEYS,'showFiveHour','showPeriodTags','showPacing','widgetLayout','warningAt','criticalAt','metric','badgeSource'];
 const APPEARANCE_KEYS=['appearanceVersion','diameter','theme','scale','ringWidth','numberScale','decimals','backgroundOpacity','fontWeight','roundCaps','track','shadow','adaptiveColors','warningAt','criticalAt','metric','showFiveHour','showPeriodTags','showPacing','widgetLayout','tooltip','tooltipDelay','tooltipFontSize','tooltipWidth','colorOverrides'];
 function exportSettings(input,extensionVersion=''){
   const cfg=settings(input);
@@ -114,6 +114,7 @@ function validateConfigFields(s,required,allowed,fail){
     if(Object.prototype.hasOwnProperty.call(s,key)&&typeof s[key]!=='boolean')fail();
   }
   if(Object.prototype.hasOwnProperty.call(s,'metric')&&!['remaining','used'].includes(s.metric))fail();
+  if(Object.prototype.hasOwnProperty.call(s,'badgeSource')&&!['weekly','fiveHour','lowest'].includes(s.badgeSource))fail();
   if(Object.prototype.hasOwnProperty.call(s,'widgetLayout')&&!['row','column'].includes(s.widgetLayout))fail();
   if(Object.prototype.hasOwnProperty.call(s,'point')&&s.point!==null&&(!object(s.point)||Object.keys(s.point).some(key=>!['x','y'].includes(key))||!valid(s.point.x)||!valid(s.point.y)||s.point.x<0||s.point.x>1||s.point.y<0||s.point.y>1))fail();
   if(!object(s.colorOverrides)||Object.keys(s.colorOverrides).some(key=>!COLOR_KEYS.includes(key)||!color(s.colorOverrides[key])))fail();
@@ -165,6 +166,20 @@ function selectWindows(state={}){
   const secondary=windows.find(w=>w!==primary&&w.kind==='fiveHour')||windows.find(w=>w!==primary)||null;
   return {primary,secondary};
 }
+function selectBadgeWindow(state={},cfg={}){
+  const windows=Array.isArray(state?.usage?.windows)?state.usage.windows:[];
+  if(!windows.length)return null;
+  const weekly=windows.find(w=>w.kind==='weekly')||windows[0];
+  const source=cfg?.badgeSource;
+  if(source==='fiveHour')return windows.find(w=>w.kind==='fiveHour')||weekly;
+  if(source==='lowest')return windows.reduce((best,w)=>{
+    if(!best)return w;
+    if(w.remaining<best.remaining)return w;
+    if(w.remaining===best.remaining&&(w.seconds??Infinity)<(best.seconds??Infinity))return w;
+    return best;
+  },null);
+  return weekly;
+}
 function limitTone(remaining,cfg={}){
   if(!valid(remaining))return 'normal';
   const warn=valid(cfg?.warningAt)&&cfg.warningAt>=0&&cfg.warningAt<=95?Math.round(cfg.warningAt):30;
@@ -208,7 +223,7 @@ function snapshot(input={}) {
   return {status:statuses.includes(input.status)?input.status:'loading',usage,updatedAt:valid(input.updatedAt)&&input.updatedAt>0&&input.updatedAt<Date.now()+60000?input.updatedAt:0,interval:valid(input.interval)&&input.interval>=30&&input.interval<=3600?Math.round(input.interval):30};
 }
 function badge(state={},now=Date.now(),cfg={}) {
-  const w=state.usage?.windows?.find(w=>w.kind==='weekly')||state.usage?.windows?.[0];
+  const w=selectBadgeWindow(state,cfg);
   const stale=!!w&&(state.status!=='current'||!state.updatedAt||now-state.updatedAt>Math.max((state.interval||30)*2500,90000)||state.usage.windows.some(row=>row.resetAt!==null&&row.resetAt<=now));
   if(!w)return {text:['loading','switching'].includes(state.status)?'…':'—',color:'#666666',stale:true};
   if(stale)return {text:'?',color:'#8a6117',stale:true};
@@ -266,5 +281,5 @@ class Monitor {
     } finally {if(this.controller===controller)this.controller=null;}
   }
 }
-const api={DEFAULTS,NUMERIC_SPECS,effectiveDefault,normalize,settings,identity,Monitor,place,anchor,snapshot,badge,color,contrast,resetAppearance,tooltipPlace,COLOR_KEYS,palette,resetCredits,resetWire,exportSettings,exportAppearance,importSettings,importAppearance,importSnapshot,pacing,pillGeometry,selectWindows,limitTone};root.LimitLiveCore=api;if(typeof module!=='undefined')module.exports=api;
+const api={DEFAULTS,NUMERIC_SPECS,effectiveDefault,normalize,settings,identity,Monitor,place,anchor,snapshot,badge,color,contrast,resetAppearance,tooltipPlace,COLOR_KEYS,palette,resetCredits,resetWire,exportSettings,exportAppearance,importSettings,importAppearance,importSnapshot,pacing,pillGeometry,selectWindows,selectBadgeWindow,limitTone};root.LimitLiveCore=api;if(typeof module!=='undefined')module.exports=api;
 })(globalThis);

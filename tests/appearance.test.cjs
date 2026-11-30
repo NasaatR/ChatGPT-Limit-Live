@@ -45,3 +45,16 @@ test('metric mode and alert thresholds preserve 0, enforce critical <= warning, 
   const warnUsed=C.badge({...st,usage:{...st.usage,windows:[{...st.usage.windows[0],remaining:35,used:65}]}},Date.now(),{metric:'used',warningAt:40,criticalAt:15});
   assert.equal(warnUsed.text,'65%');assert.equal(warnUsed.color,'#8a6117');
 });
+test('toolbar badgeSource selects weekly, fiveHour, or lowest window with safe fallback',()=>{
+  const dual={status:'current',updatedAt:Date.now(),usage:{plan:'business',windows:[{kind:'weekly',seconds:604800,remaining:78,used:22,resetAt:Date.now()+86400000},{kind:'fiveHour',seconds:18000,remaining:9,used:91,resetAt:Date.now()+7200000}],additional:[]}};
+  assert.equal(C.badge(dual,Date.now(),{badgeSource:'weekly'}).text,'78%');
+  assert.equal(C.badge(dual,Date.now(),{badgeSource:'fiveHour'}).text,'9%');
+  assert.equal(C.badge(dual,Date.now(),{badgeSource:'fiveHour'}).color,'#ad2944');
+  assert.equal(C.badge(dual,Date.now(),{badgeSource:'lowest'}).text,'9%');
+  assert.equal(C.badge(dual,Date.now(),{badgeSource:'lowest',metric:'used'}).text,'91%');
+  const tied={status:'current',updatedAt:Date.now(),usage:{plan:'business',windows:[{kind:'weekly',seconds:604800,remaining:25,used:75,resetAt:Date.now()+86400000},{kind:'fiveHour',seconds:18000,remaining:25,used:75,resetAt:Date.now()+7200000}],additional:[]}};
+  assert.equal(C.selectBadgeWindow(tied,{badgeSource:'lowest'}).kind,'fiveHour');
+  const weeklyOnly={status:'current',updatedAt:Date.now(),usage:{plan:'business',windows:[{kind:'weekly',seconds:604800,remaining:64,used:36,resetAt:Date.now()+86400000}],additional:[]}};
+  assert.equal(C.badge(weeklyOnly,Date.now(),{badgeSource:'fiveHour'}).text,'64%');
+  assert.equal(C.badge(weeklyOnly,Date.now(),{badgeSource:'lowest'}).text,'64%');
+});

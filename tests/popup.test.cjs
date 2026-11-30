@@ -294,4 +294,27 @@ test('WCAG 2.2 accessibility semantics, dynamic labels, JSON aria-invalid, and l
  assert.match(css,/\.maker-credit\{[^}]*min-height:26px/);
  assert.match(css,/\.tip-usage\{[^}]*min-height:24px/);
  assert.match(css,/@media\(max-width:360px\)\{.*scroll-padding-top:84px/);
+ assert.match(css,/\.color-channel\{grid-template-columns:54px 1fr 48px/);
+ assert.match(css,/@media\(forced-colors:active\)/);
+});
+test('toolbar badgeSource controls, layout-independent KeyboardEvent.code shortcuts, and JSON summary badge indicator work cleanly',async()=>{
+ const r=popup();await r.settle();
+ r.document.keydown({key:'с',code:'KeyC',target:{tagName:'BODY'},preventDefault(){}});
+ await r.settle();
+ assert.match(r.getClipboard(),/73\.4% remaining/);
+ r.elements.get('settings').onclick();
+ r.document.keydown({key:'4',code:'Digit4',target:{tagName:'BODY'},preventDefault(){}});
+ assert.equal(r.elements.get('generalGroup').hidden,false);
+ await r.elements.get('badgeSource_lowest').onclick();
+ assert.equal(r.saved.limitLiveSettings.badgeSource,'lowest');
+ assert.equal(r.elements.get('badgeSource_lowest').attrs['aria-checked'],'true');
+ r.elements.get('badgeSource_lowest').onkeydown({key:'ArrowLeft',preventDefault(){}});
+ await r.settle();
+ assert.equal(r.saved.limitLiveSettings.badgeSource,'fiveHour');
+ r.elements.get('pref_backupGroup').onclick();
+ r.elements.get('toggleJsonBox').onclick();
+ const box=r.elements.get('settingsJsonBox');
+ box.value=JSON.stringify(r.ctx.LimitLiveCore.exportSettings({badgeSource:'lowest',language:'en'},'1.9.5'));
+ box.oninput({target:box});
+ assert.match(r.elements.get('jsonSummary').textContent,/Lowest/);
 });

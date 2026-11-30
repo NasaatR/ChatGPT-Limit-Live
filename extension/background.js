@@ -22,15 +22,17 @@ async function load(){
 }
 async function store(data){await chrome.storage.session.set({[KEY]:data});}
 async function paint(state={},tabId){
-  const badge=C.badge(state,Date.now(),toolbarCfg),{primary:w,secondary}=C.selectWindows(state);
+  const badge=C.badge(state,Date.now(),toolbarCfg),{primary,secondary}=C.selectWindows(state),w=C.selectBadgeWindow(state,toolbarCfg)||primary;
+  const other=w===primary?secondary:w===secondary?primary:null;
   const locale=ru?'ru':'en';
   let nf=numberFormats.get(locale);if(!nf){nf=new Intl.NumberFormat(locale,{maximumFractionDigits:1});numberFormats.set(locale,nf);}
   let tf=timeFormats.get(locale);if(!tf){tf=new Intl.DateTimeFormat(locale,{hour:'2-digit',minute:'2-digit'});timeFormats.set(locale,tf);}
   const usedMode=toolbarCfg.metric==='used';
   const metricVal=row=>usedMode?(typeof row.used==='number'&&Number.isFinite(row.used)?row.used:Math.round((100-row.remaining)*1e6)/1e6):row.remaining;
-  const exact=w?nf.format(metricVal(w))+'%':'';
   const shortLabel=row=>row.kind==='fiveHour'?(ru?'5ч':'5h'):row.kind==='weekly'?(ru?'7д':'7d'):row.seconds?`${Math.round(row.seconds/3600)}${ru?'ч':'h'}`:'';
-  const extra=secondary?` · ${shortLabel(secondary)} ${nf.format(metricVal(secondary))}%`:'';
+  const activeTag=w&&(w!==primary||toolbarCfg.badgeSource==='lowest'&&!!other)?shortLabel(w)+' ':'';
+  const exact=w?activeTag+nf.format(metricVal(w))+'%':'';
+  const extra=other?` · ${shortLabel(other)} ${nf.format(metricVal(other))}%`:'';
   const time=state.updatedAt?tf.format(state.updatedAt):'';
   const metricWord=usedMode?(ru?'использовано':'used'):(ru?'осталось':'remaining');
   const title=w?`Limit Live · ${metricWord} ${exact}${extra}${badge.stale?' · '+(ru?'данные устарели':'stale data'):''}\nWork / Codex · ${time}`:`Limit Live · ${ru?'открой ChatGPT для обновления лимитов':'open ChatGPT to update allowance'}`;

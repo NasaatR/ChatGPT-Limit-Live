@@ -49,3 +49,13 @@ test('metric mode and custom alert thresholds round-trip cleanly and reject inva
   const zeroRound=C.importSettings(JSON.stringify(C.exportSettings(C.settings({warningAt:0,criticalAt:0}),'1.9.3')));
   assert.equal(zeroRound.warningAt,0);assert.equal(zeroRound.criticalAt,0);
 });
+test('badgeSource persists across settings backup, survives appearance reset, and rejects invalid values',()=>{
+  const s=C.settings({badgeSource:'lowest',diameter:80});
+  const round=C.importSettings(JSON.stringify(C.exportSettings(s,'1.9.5')));
+  assert.equal(round.badgeSource,'lowest');
+  const afterAppearance=C.importSnapshot(JSON.stringify(C.exportAppearance(C.settings({diameter:110}),'1.9.5')),round);
+  assert.equal(afterAppearance.settings.badgeSource,'lowest');
+  assert.equal(C.resetAppearance(round).badgeSource,'lowest');
+  const base=C.exportSettings(s,'1.9.5');
+  assert.throws(()=>C.importSettings(JSON.stringify({...base,settings:{...base.settings,badgeSource:'monthly'}})));
+});

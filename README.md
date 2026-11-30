@@ -2,7 +2,7 @@
 
 Chrome MV3 extension displaying server-reported **Work / Codex** allowance on ChatGPT — both **Weekly** and **5-hour** windows when present, with pure `R=G=B` neutral monochrome design and strict account isolation.
 
-**[Download v1.9.4 ZIP](https://github.com/NasaatR/ChatGPT-Limit-Live/raw/refs/heads/main/downloads/ChatGPT-Limit-Live-v1.9.4.zip)** · [Русская инструкция](README.ru.md) · [Changelog](CHANGELOG.md) · [Research notes](RESEARCH.md)
+**[Download v1.9.5 ZIP](https://github.com/NasaatR/ChatGPT-Limit-Live/raw/refs/heads/main/downloads/ChatGPT-Limit-Live-v1.9.5.zip)** · [Русская инструкция](README.ru.md) · [Changelog](CHANGELOG.md) · [Research notes](RESEARCH.md)
 
 > **Scope:** Reads internal ChatGPT endpoints (`/backend-api/wham/usage`, `/backend-api/wham/rate-limit-reset-credits`) for shared Work / Codex allowance — never counts prompts or estimates tokens. Unofficial, MIT-licensed, manual unpacked ZIP install.
 
@@ -10,7 +10,7 @@ Chrome MV3 extension displaying server-reported **Work / Codex** allowance on Ch
 
 ## Key Features
 
-- **Dual Widgets & Remaining / Used Metric:** Primary **50 px** Weekly circle plus an automatic **5-hour mini widget** (when returned by the account) with `7d` / `5h` micro-tags, **Side by side / Stacked** layout, **Circle / Pill / Toolbar only** modes, and a **Display: Remaining | Used** toggle synced across cards, orbs, pills, hover details, and toolbar badge.
+- **Dual Widgets, Toolbar Badge Focus & Remaining / Used Metric:** Primary **50 px** Weekly circle plus an automatic **5-hour mini widget** (when returned by the account) with `7d` / `5h` micro-tags, **Side by side / Stacked** layout, **Circle / Pill / Toolbar only** modes, **Display: Remaining | Used**, and **Toolbar badge: Weekly (7d) | 5-hour (5h) | Lowest** (so Chrome's icon badge can track the tightest active quota automatically).
 - **Quota Pacing & Custom Alert Thresholds:** Linear time marker on progress bars plus burn-rate forecast (`+N% pace buffer` or `At this pace ~Xh left`), paired with configurable **Warning at** (`0–95%`, default `30%`) and **Critical at** (`0–90%`, default `10%`, `0` = off) alerts.
 - **Pure `R=G=B` Monochrome & Inline Color Editor:** Light, Dark, and Auto themes with zero native `<select>` dropdowns, per-color swatches, `#RGB`/`#RRGGBB`/`rgb(r,g,b)` input, `0–255` RGB sliders/inputs, eyedropper (when supported), per-color reset chips, and `Custom` preset badge.
 - **Double-Click Slider Reset & Extended Numeric Bounds:** Double-clicking any slider thumb/track resets that setting cleanly without save races (while numeric fields keep normal text selection) and extends rails dynamically within domain limits (diameter `20–400 px`, refresh `30–3600 s`, delay `0–10000 ms`).
@@ -34,7 +34,7 @@ Open **Settings → Backup** for portable, zero-secret JSON transfer (no auth to
 
 | Context | Shortcut | Action |
 |---|---|---|
-| Popup Overview | `C` / `R` | Copy concise status summary (`Copy status`) or trigger refresh (5 s cooldown) |
+| Popup Overview | `C` / `R` | Copy concise status summary (`Copy status`) or trigger refresh (5 s cooldown, layout-independent EN/RU) |
 | Popup Settings | `1` – `5` | Jump directly between **Widget**, **Colors**, **Hover**, **App**, and **Backup** tabs |
 | Any Slider | `Double-click` | Reset that parameter (or RGB channel) to default without interrupting numeric selection |
 | Tabs / Segmented | `Arrows` / `Home` / `End` | Switch views, categories, and WAI-ARIA `radiogroup` options |
@@ -45,7 +45,7 @@ Open **Settings → Backup** for portable, zero-secret JSON transfer (no auth to
 
 ## Install & Update
 
-1. Download and extract **[ChatGPT-Limit-Live-v1.9.4.zip](https://github.com/NasaatR/ChatGPT-Limit-Live/raw/refs/heads/main/downloads/ChatGPT-Limit-Live-v1.9.4.zip)** into a permanent folder.
+1. Download and extract **[ChatGPT-Limit-Live-v1.9.5.zip](https://github.com/NasaatR/ChatGPT-Limit-Live/raw/refs/heads/main/downloads/ChatGPT-Limit-Live-v1.9.5.zip)** into a permanent folder.
 2. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select the **`extension`** subfolder containing `manifest.json`.
 3. Reload open `chatgpt.com` tabs once and pin **ChatGPT Limit Live** from Chrome's puzzle menu.
 4. To update without losing settings: overwrite files inside the same `extension` folder, click Reload on the extension card, then reload ChatGPT tabs.
@@ -69,8 +69,8 @@ npm test
 python package.py
 ```
 
-- **Automated Checks (verified after final edit):** `npm run check` passes all 10 scripts; `npm test` passes **197/197** tests across core parsing, account races, polling/backoff, background tab cleanup, metric modes, coupled alert thresholds, pacing math, double-click slider resets, settings snapshots, WCAG semantics/focus, and mocked popup/content-script flows; `python package.py` builds a deterministic ZIP + SHA-256 checksum in `downloads/`.
-- **Live Headless Chromium QA (`400×600`, `320×568` & `200%` text scaling):** Verified rendered `popup.js` + `ui.js` + `color-editor.js` and on-page widget/tooltip across Dark/Light and EN/RU states (`0` skipped headings, `0` targets `< 24×24 px`, `0 px` horizontal overflow, `>= 84 px` sticky-nav focus clearance at `320 px` RU, `Tab` into tooltip + `Escape` focus return to `#orb`, and `0` console exceptions).
+- **Automated Checks (verified after final edit):** `npm run check` passes all 10 scripts; `npm test` passes **201/201** tests across core parsing, account races, polling/backoff, background tab cleanup, toolbar badge source (`Weekly` / `5-hour` / `Lowest`), metric modes, coupled alert thresholds, pacing math, double-click slider resets, settings snapshots, layout-independent shortcuts, WCAG semantics/focus, and mocked popup/content-script flows; `python package.py` builds a deterministic ZIP + SHA-256 checksum in `downloads/`.
+- **Live Headless Chromium QA (`320×568`, `390×600`, `400×600`, `1440×900`, Dark/Light, EN/RU & WCAG 1.4.12 Text Spacing):** Verified **96** popup states (including open color editor, JSON panel, and `<details>`) and **12** on-page widget states (Circle/Pill, tooltips, oversized `220 px` dual orb wrapping, real mouse `dblclick` slider resets, Copy/Paste JSON, `KeyboardEvent.code` shortcuts, and `Tab`/`Escape` tooltip focus return) with `0` console errors, `0` page exceptions, `0 px` horizontal overflow, `0` clipped labels, and `0` targets `< 24×24 px`.
 - **Target Boundary:** Live signed-in `https://chatgpt.com` endpoint responses and Chrome toolbar pinning remain unexercised in this automated environment; compare against ChatGPT **Settings → Usage** after loading unpacked.
 
 Maintained by [NasaatR](https://github.com/NasaatR) · [Repository](https://github.com/NasaatR/ChatGPT-Limit-Live) · MIT License. Unofficial, not affiliated with OpenAI.

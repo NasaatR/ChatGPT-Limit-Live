@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.9.5 — 2026-11-30
+
+- **Toolbar Badge Source (`Weekly` / `5-hour` / `Lowest`):** Added a segmented **Toolbar badge** (`badgeSource`) selector in **Settings → App** (inspired by CodexMeter's lowest-remaining fallback). Choosing **Lowest** automatically drives the Chrome toolbar badge percentage, alert color (`Warning at` / `Critical at`), and tooltip title from whichever active quota (`7d` or `5h`) is lower — while **5-hour** pins the short window (falling back cleanly on weekly-only accounts) and **Weekly** keeps the classic default. Persisted in `limitLiveSettings` and settings JSON backups without breaking `v4`–`v6` compatibility.
+- **Live Headless Chromium Reflow & Responsive Fixes:** Fixed `320 px` Russian RGB channel label clipping (`Красный` / `Зелёный` / `Синий` widened from `44 px` to `54 px`), added clean wrapping on `.segments` (for WCAG 1.4.12 Text Spacing), `.backup-subactions`, `.preset-bar`, and `.orb-cluster` (preventing oversized dual orbs from overflowing `320 px` viewports), and added `@media(forced-colors:active)` high-contrast boundaries.
+- **Power-User Input & Shortcut Polish:** Made global popup hotkeys (`C`, `R`, `1–5`) layout-independent via `KeyboardEvent.code` so shortcuts work seamlessly on Russian/Cyrillic keyboard layouts, prevented wheel-scroll value hijacking on focused numeric inputs (`{ passive: true }`), and cleared stale validation errors on color-preset/reset actions.
+- **Verification:** `npm run check`, **201/201** automated tests, `python package.py` deterministic archive, and full Wave 4 headless Chromium QA (`96` popup states across `320×568`, `390×600`, `400×600`, `1440×900` in Dark/Light & EN/RU + `12` widget states + WCAG 1.4.12 text spacing + real mouse `dblclick` resets, `0` console errors, `0 px` horizontal overflow).
+
 ## 1.9.4 — 2026-11-30
 
 - **WCAG 2.2 AA Accessibility & Contrast:** Added logical `<h1>` popup brand title and `<h2>` additional-pool headings (zero skipped levels), removed invalid `aria-expanded` from `role="tab"`, added `aria-keyshortcuts` (`C`, `R`, `1–5`), dynamic `aria-label` / `aria-valuetext` (`Off` / `%`) for custom alert thresholds, `aria-describedby` + live `aria-invalid` validation on the JSON editor, and removed opacity dimming on `.reset-date` and `.color-rgb-readout` to keep >= 4.5:1 text contrast across themes.

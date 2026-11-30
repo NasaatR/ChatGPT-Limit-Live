@@ -61,3 +61,16 @@ test('closing unrelated tabs skips session writes while closing tracked tab rese
   assert.equal(r.sessionWrites(),writesBefore+1);
   assert.equal(r.badges.global,'45%');
 });
+test('toolbar badge and title track lowest or fiveHour window when badgeSource changes',async()=>{
+  const session={},local={limitLiveSettings:{language:'en',badgeSource:'lowest'}},badges={},titles={},events={};let message,onChanged;
+  const event=name=>({addListener:fn=>events[name]=fn});
+  const ctx=vm.createContext({console,Date,URL,Promise,structuredClone,importScripts:()=>{},chrome:{runtime:{id:'ext',getURL:p=>'chrome-extension://ext/'+p,onMessage:{addListener:f=>message=f},onInstalled:event('installed'),onStartup:event('startup')},i18n:{getUILanguage:()=>'en'},storage:{session:{get:async key=>({[key]:session[key]}),set:async values=>Object.assign(session,structuredClone(values))},local:{get:async key=>({[key]:local[key]})},onChanged:{addListener:f=>onChanged=f}},action:{setBadgeText:async p=>badges[p.tabId??'global']=p.text,setBadgeBackgroundColor:async()=>{},setBadgeTextColor:async()=>{},setTitle:async p=>titles[p.tabId??'global']=p.title},alarms:{create:async()=>{},onAlarm:event('alarm')},tabs:{onActivated:event('activated'),onRemoved:event('removed'),onUpdated:event('updated')}}});
+  vm.runInContext(fs.readFileSync(__dirname+'/../extension/core.js','utf8'),ctx);vm.runInContext(fs.readFileSync(__dirname+'/../extension/background.js','utf8'),ctx);
+  const send=(msg,tabId=1)=>new Promise(resolve=>message(msg,{id:'ext',frameId:0,tab:{id:tabId,active:true,url:'https://chatgpt.com/'},url:'https://chatgpt.com/'},resolve));
+  const dual={status:'current',updatedAt:Date.now(),usage:{plan:'business',windows:[{kind:'weekly',seconds:604800,remaining:81,resetAt:Date.now()+86400000},{kind:'fiveHour',seconds:18000,remaining:14,resetAt:Date.now()+7200000}],additional:[]}};
+  await send({type:'limit-live-snapshot',state:dual,foreground:true});
+  assert.equal(badges.global,'14%');assert.match(titles.global,/5h 14% · 7d 81%/);
+  local.limitLiveSettings={language:'en',badgeSource:'weekly'};onChanged({limitLiveSettings:{newValue:local.limitLiveSettings}},'local');
+  await new Promise(r=>setImmediate(r));await new Promise(r=>setImmediate(r));
+  assert.equal(badges.global,'81%');assert.match(titles.global,/81% · 5h 14%/);
+});

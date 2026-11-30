@@ -31,9 +31,10 @@ function describeJsonDraft(text){
     const parsed=C.importSnapshot(raw,cfg);
     const themeName=t[parsed.settings.theme]||parsed.settings.theme;
     const metricTag=parsed.settings.metric==='used'?` · ${t.metricUsed}`:'';
+    const badgeTag=parsed.kind==='settings'&&parsed.settings.badgeSource!=='weekly'?` · ${parsed.settings.badgeSource==='lowest'?t.badgeLowest:t.shortFiveHour}`:'';
     const kind=parsed.kind==='appearance'?t.jsonKindAppearance:t.jsonKindSettings;
     const extra=parsed.kind==='settings'?` · ${parsed.settings.language.toUpperCase()}`:'';
-    return `${t.jsonValidPrefix}: ${kind} · ${parsed.settings.diameter} px · ${themeName}${metricTag}${extra}`;
+    return `${t.jsonValidPrefix}: ${kind} · ${parsed.settings.diameter} px · ${themeName}${metricTag}${badgeTag}${extra}`;
   }catch{return t.jsonInvalidShort;}
 }
 function syncJsonSummary(){
@@ -161,6 +162,7 @@ function bindSliderPair(key,rangeId,numId,resetId){
   if(num){
     num.onchange=e=>numericChange(key,e);
     num.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();numericChange(key,e);}};
+    num.addEventListener?.('wheel',()=>{if(document.activeElement===num)num.blur?.();},{passive:true});
   }
   if(resetBtn)resetBtn.onclick=()=>resetSliderParam(key,rangeId,numId);
 }
@@ -287,6 +289,7 @@ function bind(){
   bindRadioGroup('language',UI.radioGroups.language,val=>persist({language:val}));
   bindRadioGroup('theme',UI.radioGroups.theme,val=>persist({theme:val}));
   bindRadioGroup('position',UI.radioGroups.position,val=>persist({position:val,point:null}));
+  bindRadioGroup('badgeSource',UI.radioGroups.badgeSource,val=>persist({badgeSource:val}));
   bindRadioGroup('widgetLayout',UI.radioGroups.widgetLayout,val=>persist({widgetLayout:val}));
   bindRadioGroup('metric',UI.radioGroups.metric,val=>persist({metric:val}));
   bindRadioGroup('fontWeight',UI.radioGroups.fontWeight,val=>persist({fontWeight:Number(val)}));
@@ -296,10 +299,10 @@ function bind(){
   for(const key of Object.keys(UI.numericControls))bindSliderPair(key,key+'Range',key,'reset_'+key);
   for(const key of UI.toggles)q(key).onchange=e=>persist({[key]:e.target.checked});
   colorEditor=new globalThis.LimitLiveColorEditor(document,()=>cfg,persist,flush,message=>setError(message),cancelDebounce);
-  q('resetColors').onclick=()=>persist({colorOverrides:{}});
-  q('presetDark').onclick=()=>persist({theme:'dark',colorOverrides:{}});
-  q('presetLight').onclick=()=>persist({theme:'light',colorOverrides:{}});
-  q('restore').onclick=()=>{cancelDebounce();return persist(C.resetAppearance(cfg));};
+  q('resetColors').onclick=()=>{setError();return persist({colorOverrides:{}});};
+  q('presetDark').onclick=()=>{setError();return persist({theme:'dark',colorOverrides:{}});};
+  q('presetLight').onclick=()=>{setError();return persist({theme:'light',colorOverrides:{}});};
+  q('restore').onclick=()=>{cancelDebounce();setError();return persist(C.resetAppearance(cfg));};
   q('dock').onclick=()=>persist({point:null});
   q('copyAppearance').onclick=()=>copySnapshot('appearance');
   q('copySettings').onclick=()=>copySnapshot('settings');
@@ -328,12 +331,16 @@ const onGlobalKeydown=e=>{
   if(e.metaKey||e.ctrlKey||e.altKey)return;
   const tag=e.target?.tagName?.toLowerCase?.();
   if(['input','textarea','select'].includes(tag)||e.target?.isContentEditable)return;
+  const code=e.code||'';
   if(view==='overview'){
-    if(e.key==='r'||e.key==='R'){e.preventDefault();triggerRefresh();}
-    else if(e.key==='c'||e.key==='C'){e.preventDefault();copyStatus();}
-  }else if(view==='settings'&&/^[1-5]$/.test(e.key)){
-    const target=groupIds[Number(e.key)-1];
-    if(target){e.preventDefault();setSection(target);q('pref_'+target)?.focus?.({preventScroll:true});}
+    if(code==='KeyR'||e.key==='r'||e.key==='R'){e.preventDefault();triggerRefresh();}
+    else if(code==='KeyC'||e.key==='c'||e.key==='C'){e.preventDefault();copyStatus();}
+  }else if(view==='settings'){
+    const digit=/^Digit([1-5])$/.exec(code)?.[1]||(/^[1-5]$/.test(e.key)?e.key:'');
+    if(digit){
+      const target=groupIds[Number(digit)-1];
+      if(target){e.preventDefault();setSection(target);q('pref_'+target)?.focus?.({preventScroll:true});}
+    }
   }
 };
 const colorScheme=globalThis.matchMedia?.('(prefers-color-scheme: dark)');
