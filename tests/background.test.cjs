@@ -74,3 +74,10 @@ test('toolbar badge and title track lowest or fiveHour window when badgeSource c
   await new Promise(r=>setImmediate(r));await new Promise(r=>setImmediate(r));
   assert.equal(badges.global,'81%');assert.match(titles.global,/81% · 5h 14%/);
 });
+test('toolbar title omits trailing separator when updatedAt is absent',async()=>{
+  const r=worker();
+  const missingTime={status:'current',updatedAt:0,usage:{plan:'business',windows:[{kind:'weekly',seconds:604800,remaining:64,resetAt:Date.now()+86400000}],additional:[]}};
+  await r.send({type:'limit-live-snapshot',state:missingTime,foreground:true});
+  assert.equal(r.badges.global,'?');
+  assert.ok(r.titles.global.endsWith('Work / Codex'));
+});

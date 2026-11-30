@@ -30,12 +30,13 @@ with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as out
         if path.name == '.DS_Store' or path.name.startswith('.env') or path.suffix == '.pyc':
             continue
         info = zipfile.ZipInfo(f'{prefix}/{relative.as_posix()}', date_time=(1980, 1, 1, 0, 0, 0))
+        info.create_system = 3
         info.compress_type = zipfile.ZIP_DEFLATED
         info.external_attr = 0o100644 << 16
         out.writestr(info, path.read_bytes(), compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
 with zipfile.ZipFile(archive) as out:
     assert out.testzip() is None
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-    (destination / (archive.name + '.sha256')).write_text(f'{digest}  {archive.name}\n')
+    (destination / (archive.name + '.sha256')).write_text(f'{digest}  {archive.name}\n', encoding='utf-8', newline='\n')
     print(f'Archive verified: {archive.name}; {len(out.namelist())} files; {archive.stat().st_size} bytes')
     print(f'SHA-256: {digest}')

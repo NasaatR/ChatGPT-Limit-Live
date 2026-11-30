@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.6 — 2026-11-30
+
+- **Viewport Height Clamping & Toolbar Title Polish:** Clamped popup root (`body` / `#app`) height with `max-height: min(600px, 100dvh)` so constrained viewports (`<= 568 px` height, e.g. `320×568`) keep `.popup-header` pinned when `#colorEditor.scrollIntoView()` runs, and omitted trailing `· ` in Chrome's toolbar tooltip title when `updatedAt` is absent (`0`).
+- **Cross-Platform Deterministic Packaging & Test Hardening:** Normalized `package.py` ZIP entries (`create_system = 3`) and `.sha256` writes (`newline='\n'` LF), parameterized manifest version lookup in `tests/popup.test.cjs`, widened debounce waits from `160–180 ms` to `220 ms` against CI timer jitter, and added toolbar-title & height-clamp assertions.
+- **README & Visual Previews:** Refreshed `README.md` and `README.ru.md` with live CI/version badges, Chromium-captured UI previews (`assets/popup-overview.png`, `assets/popup-settings.png`, `assets/widget-hover.png`), display-mode & Settings bounds tables, and updated `v1.9.6` verification notes.
+
 ## 1.9.5 — 2026-11-30
 
 - **Toolbar Badge Source (`Weekly` / `5-hour` / `Lowest`):** Added a segmented **Toolbar badge** (`badgeSource`) selector in **Settings → App** (inspired by CodexMeter's lowest-remaining fallback). Choosing **Lowest** automatically drives the Chrome toolbar badge percentage, alert color (`Warning at` / `Critical at`), and tooltip title from whichever active quota (`7d` or `5h`) is lower — while **5-hour** pins the short window (falling back cleanly on weekly-only accounts) and **Weekly** keeps the classic default. Persisted in `limitLiveSettings` and settings JSON backups without breaking `v4`–`v6` compatibility.

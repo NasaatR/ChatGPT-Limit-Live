@@ -35,7 +35,7 @@ async function paint(state={},tabId){
   const extra=other?` · ${shortLabel(other)} ${nf.format(metricVal(other))}%`:'';
   const time=state.updatedAt?tf.format(state.updatedAt):'';
   const metricWord=usedMode?(ru?'использовано':'used'):(ru?'осталось':'remaining');
-  const title=w?`Limit Live · ${metricWord} ${exact}${extra}${badge.stale?' · '+(ru?'данные устарели':'stale data'):''}\nWork / Codex · ${time}`:`Limit Live · ${ru?'открой ChatGPT для обновления лимитов':'open ChatGPT to update allowance'}`;
+  const title=w?`Limit Live · ${metricWord} ${exact}${extra}${badge.stale?' · '+(ru?'данные устарели':'stale data'):''}\nWork / Codex${time?' · '+time:''}`:`Limit Live · ${ru?'открой ChatGPT для обновления лимитов':'open ChatGPT to update allowance'}`;
   const key=tabId??'global',signature=JSON.stringify([badge.text,badge.color,title]);
   if(painted.get(key)===signature)return;
   const target=tabId===undefined?{}:{tabId};
