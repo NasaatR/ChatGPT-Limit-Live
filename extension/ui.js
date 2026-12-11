@@ -15,7 +15,7 @@ return t;
 }
 const t=words(false);
 function setLanguage(value='en'){
-  const selected=value==='system'?(globalThis.chrome?.i18n?.getUILanguage?.()||navigator.language||'en').startsWith('ru')?'ru':'en':value==='ru'?'ru':'en';
+  const selected=value==='system'?(globalThis.chrome?.i18n?.getUILanguage?.()||navigator.language||'en').toLowerCase().startsWith('ru')?'ru':'en':value==='ru'?'ru':'en';
   if(language===selected)return false;
   language=selected;ru=selected==='ru';Object.assign(t,words(ru));return true;
 }

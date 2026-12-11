@@ -318,7 +318,7 @@ function bind(){
   if(q('copyStatus'))q('copyStatus').onclick=copyStatus;
   if(q('refreshNow'))q('refreshNow').onclick=triggerRefresh;
 }
-let isPinned=true,refreshing=false,refreshTimer=null;
+let isPinned=true,refreshing=false,refreshTimer=null,closed=false;
 const onStorageChanged=(changes,area)=>{
   if(area!=='local')return;
   if(changes.limitLiveSettings&&!saving&&saveTimer===null){cfg=C.settings(changes.limitLiveSettings.newValue);savedCfg=cfg;render();}
@@ -346,9 +346,9 @@ const onGlobalKeydown=e=>{
 const colorScheme=globalThis.matchMedia?.('(prefers-color-scheme: dark)');
 const onSchemeChange=()=>{if(cfg.theme==='system')render();};
 colorScheme?.addEventListener?.('change',onSchemeChange);
-globalThis.addEventListener?.('pagehide',()=>{clearTimeout(copyFeedbackTimer);if(refreshTimer!==null&&typeof clearInterval==='function'){clearInterval(refreshTimer);refreshTimer=null;}chrome.storage.onChanged?.removeListener?.(onStorageChanged);document.removeEventListener?.('keydown',onGlobalKeydown);colorScheme?.removeEventListener?.('change',onSchemeChange);colorEditor?.destroy();flush();});
+globalThis.addEventListener?.('pagehide',()=>{closed=true;clearTimeout(copyFeedbackTimer);if(refreshTimer!==null&&typeof clearInterval==='function'){clearInterval(refreshTimer);refreshTimer=null;}chrome.storage.onChanged?.removeListener?.(onStorageChanged);document.removeEventListener?.('keydown',onGlobalKeydown);colorScheme?.removeEventListener?.('change',onSchemeChange);colorEditor?.destroy();flush();});
 document.addEventListener?.('keydown',onGlobalKeydown);
-async function refresh(){if(refreshing)return;refreshing=true;try{const [tab]=await chrome.tabs.query({active:true,currentWindow:true});const data=await chrome.runtime.sendMessage({type:'limit-live-overview',activeTabId:tab?.id});selectedTabId=data?.tabId??tab?.id??null;state=data?.state||null;render();}catch{state=null;render();}finally{refreshing=false;}}
+async function refresh(){if(closed||refreshing)return;refreshing=true;try{const [tab]=await chrome.tabs.query({active:true,currentWindow:true});const data=await chrome.runtime.sendMessage({type:'limit-live-overview',activeTabId:tab?.id});selectedTabId=data?.tabId??null;state=data?.state||null;if(!closed)render();}catch{state=null;if(!closed)render();}finally{refreshing=false;}}
 chrome.storage.onChanged.addListener(onStorageChanged);
 (async()=>{
   try{
@@ -357,7 +357,8 @@ chrome.storage.onChanged.addListener(onStorageChanged);
     const savedPreset=(await chrome.storage.local.get('limitLiveDefaultPreset')).limitLiveDefaultPreset;
     if(savedPreset){try{defaultPreset=C.importSettings(JSON.stringify(savedPreset));}catch{}}
   }catch{}
+  if(closed)return;
   render();refresh();
-  try{isPinned=!!(await chrome.action.getUserSettings()).isOnToolbar;render()}catch{}
-  refreshTimer=setInterval(refresh,3000);
+  try{isPinned=!!(await chrome.action.getUserSettings()).isOnToolbar;if(!closed)render()}catch{}
+  if(!closed)refreshTimer=setInterval(refresh,3000);
 })();

@@ -196,7 +196,7 @@ const onPageShow=()=>{if(!stopped)request(0)};
 const onPageHide=e=>{clearTimeout(pollTimer);clearTimeout(eventTimer);clearTimeout(generationTimer);eventTimer=null;generationTimer=null;if(e?.persisted===false)stop();};
 const onSchemeChange=()=>{if(!stopped)render()};
 const onRuntimeMessage=(message,_sender,respond)=>{
-  if(stopped)return;
+  if(stopped||(_sender&&_sender.id&&_sender.id!==chrome.runtime.id))return;
   if(message?.type==='limit-live-state'){respond(publicState());}
   if(message?.type==='limit-live-settings'){setMode('panel');respond({ok:true})}
   if(message?.type==='limit-live-refresh'){nativeResetRevision++;request(0);respond({ok:true,retryAt:monitor.state.retryAt})}
@@ -211,7 +211,9 @@ chrome.storage.onChanged.addListener(onStorageChanged);
 const colorScheme=globalThis.matchMedia?.('(prefers-color-scheme: dark)');
 colorScheme?.addEventListener?.('change',onSchemeChange);
 (async()=>{
-  cfg=C.settings(await get('limitLiveSettings'));UI.setLanguage(cfg.language);mount();
+  cfg=C.settings(await get('limitLiveSettings'));
+  if(stopped)return;
+  UI.setLanguage(cfg.language);mount();
   observer=new MutationObserver(()=>{
     if(!host?.isConnected)mount();
     if(generationTimer)return;
