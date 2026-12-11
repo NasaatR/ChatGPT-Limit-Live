@@ -236,7 +236,13 @@ function identity(s,hint) {
   const token=s?.accessToken||s?.access_token;
   const user=s?.user?.id;
   let claim=null;
-  try {const encoded=token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');const payload=JSON.parse(atob(encoded.padEnd(Math.ceil(encoded.length/4)*4,'=')));claim=payload['https://api.openai.com/auth']?.chatgpt_account_id||null;}catch{}
+  try {
+    const encoded=token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');
+    const bin=atob(encoded.padEnd(Math.ceil(encoded.length/4)*4,'='));
+    const raw=typeof TextDecoder==='function'?new TextDecoder().decode(Uint8Array.from(bin,c=>c.charCodeAt(0))):bin;
+    const payload=JSON.parse(raw);
+    claim=payload['https://api.openai.com/auth']?.chatgpt_account_id||null;
+  }catch{}
   const account=hint||s?.account?.id||s?.account?.account_id||s?.accountId||s?.account_id||claim;
   if(typeof token!=='string'||!token||typeof user!=='string'||!user)throw Object.assign(new Error('Sign in'),{status:401});
   if(typeof account!=='string'||!account)throw Object.assign(new Error('Account context unavailable'),{code:'identity'});
