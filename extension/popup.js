@@ -3,6 +3,7 @@ const C=globalThis.LimitLiveCore,UI=globalThis.LimitLiveUI,t=UI.t;
 let cfg=C.settings(),savedCfg=cfg,state=null,selectedTabId=null,saving=0,revision=0,saveTimer=null,saveState='idle',colorEditor,writes=Promise.resolve();
 let view='overview',prefSection='geometryGroup',mountedLanguage='',errorMessage='',errorCode='',backupState='',undoSettings=null,importBusy=false,pendingScroll=null,lastControlsCfg=null,lastControlsLang='';
 let defaultPreset=null,jsonBoxOpen=false,jsonDraft='',refreshBusy=false,lastManualRefreshAt=0,statusCopied=false,copyFeedbackTimer=null;
+let previewDraft=null,failedCfg=null,copyBusy=false;
 let profiles=[],remember=true,comparisonBusy=false,clockTimer=null,overviewRevision=0,privateTab=false;
 const resetGuards=new Set();
 const version=chrome.runtime.getManifest?.().version||'',htmlCache=new Map(),els=new Map();
@@ -39,18 +40,18 @@ function cancelDebounce(){if(saveTimer!==null){clearTimeout(saveTimer);saveTimer
 function mount(){
   const activeId=document.activeElement?.id||'',scroller=mountedLanguage?q(view==='settings'?'prefsHolder':'overview'):null,scrollTop=scroller?.scrollTop||0;
   colorEditor?.destroy();htmlCache.clear();els.clear();lastControlsCfg=null;lastControlsLang='';mountedLanguage=UI.language;
-  q('app').innerHTML=`<header class="popup-header"><div class="brand"><span class="brand-mark">${UI.svg('logo')}</span><span class="brand-copy"><h1 class="brand-title">Limit Live</h1><small>${C.POOL}</small></span></div><span id="plan" class="plan"></span></header><nav class="popup-tabs" role="tablist" aria-label="Limit Live"><button type="button" id="overviewTab" role="tab" aria-controls="overview">${t.overview}</button><button type="button" id="settings" role="tab" aria-controls="prefsHolder">${UI.svg('gear')}${t.settings}</button></nav><div id="error" class="popup-error" role="status"></div><section id="overview" class="popup-view" role="tabpanel" aria-labelledby="overviewTab"><div id="profiles"></div><div id="meters"></div><div id="poolInfo"></div><div class="footer"><span id="status" class="status" role="status"></span><span id="checked" class="version"></span><button type="button" id="copyStatus" class="copy-button" aria-label="${UI.esc(t.copyStatus)}" aria-keyshortcuts="c" title="${UI.esc(t.copyStatus)} · C">${UI.svg('copy')}</button><button type="button" id="refreshNow" class="refresh-button" aria-label="${UI.esc(t.refreshNow)}" aria-keyshortcuts="r" title="${UI.esc(t.refreshNow)} · R">${UI.svg('refresh')}</button></div><div id="resets"></div><div id="additional" class="additional"></div><section class="display-controls"><div class="control-heading">${t.widget}</div><div id="mode" class="segments mode" role="radiogroup" aria-label="${t.display}"><button type="button" role="radio" id="modePanel" aria-checked="false">${t.panel}</button><button type="button" role="radio" id="modeCompact" aria-checked="false">${t.compact}</button><button type="button" role="radio" id="modeIcon" aria-checked="false">${t.iconOnly}</button></div>${UI.sizeControl()}<p id="modeHint" class="note mode-hint" hidden>${t.modeHint}</p></section><div class="launcher"><a id="open" class="open-link" href="https://chatgpt.com/" target="_blank" rel="noreferrer noopener">${t.open}${UI.svg('arrow')}</a></div><p id="pin" class="note pin-note" hidden>${t.pin}</p></section><section id="prefsHolder" class="popup-view" role="tabpanel" aria-labelledby="settings" hidden></section>`;
+  q('app').innerHTML=`<header class="popup-header"><div class="brand"><span class="brand-mark">${UI.svg('logo')}</span><span class="brand-copy"><h1 class="brand-title">Limit Live</h1><small>${C.POOL}</small></span></div><span id="plan" class="plan"></span></header><nav class="popup-tabs" role="tablist" aria-label="Limit Live"><button type="button" id="overviewTab" role="tab" aria-keyshortcuts="o" title="${UI.esc(t.overview)} · O" aria-controls="overview">${t.overview}</button><button type="button" id="settings" role="tab" aria-keyshortcuts="s" title="${UI.esc(t.settings)} · S" aria-controls="prefsHolder">${UI.svg('gear')}${t.settings}</button></nav><div id="error" class="popup-error" role="status"></div><section id="overview" class="popup-view" role="tabpanel" aria-labelledby="overviewTab"><div id="profiles"></div><div id="meters"></div><div id="poolInfo"></div><div class="footer"><span id="status" class="status" role="status"></span><span id="checked" class="version"></span><button type="button" id="copyStatus" class="copy-button" aria-label="${UI.esc(t.copyStatus)}" aria-keyshortcuts="c" title="${UI.esc(t.copyStatus)} · C">${UI.svg('copy')}</button><button type="button" id="refreshNow" class="refresh-button" aria-label="${UI.esc(t.refreshNow)}" aria-keyshortcuts="r" title="${UI.esc(t.refreshNow)} · R">${UI.svg('refresh')}</button></div><div id="resets"></div><div id="additional" class="additional"></div><section class="display-controls"><div class="control-heading">${t.widget}</div><div id="mode" class="segments mode" role="radiogroup" aria-label="${t.display}"><button type="button" role="radio" id="modePanel" aria-checked="false">${t.panel}</button><button type="button" role="radio" id="modeCompact" aria-checked="false">${t.compact}</button><button type="button" role="radio" id="modeIcon" aria-checked="false">${t.iconOnly}</button></div>${UI.sizeControl()}<p id="modeHint" class="note mode-hint" hidden>${t.modeHint}</p></section><div class="launcher"><a id="open" class="open-link" href="https://chatgpt.com/" target="_blank" rel="noreferrer noopener">${t.open}${UI.svg('arrow')}</a></div><p id="pin" class="note pin-note" hidden>${t.pin}</p></section><section id="prefsHolder" class="popup-view" role="tabpanel" aria-labelledby="settings" hidden></section>`;
   q('prefsHolder').innerHTML=UI.controls({mode:false});
-  q('pref_generalGroup').title='Limit Live · v'+version;
+  q('pref_generalGroup').title=t.appTab+' · 4 · Limit Live v'+version;
   tabsObserver?.disconnect();
-  tabsObserver?.observe(q('prefsHolder').querySelector('.settings-nav'));
+  tabsObserver?.observe(q('prefsHolder').querySelector('.settings-head'));
   bind();pendingScroll={view,top:scrollTop};
   if(activeId)pendingScroll.focus=activeId;
 }
-function setView(next){view=next;if(next==='overview')colorEditor?.close(false);render();if(next==='overview')UI.tickClocks(q('overview'));}
+function setView(next){previewDraft=null;view=next;if(next==='overview')colorEditor?.close(false);render();if(next==='overview')UI.tickClocks(q('overview'));}
 function setSection(id){
   if(!groupIds.includes(id))return;
-  if(id!==prefSection){colorEditor?.close(false);prefSection=id;pendingScroll={view:'settings',top:0};}
+  if(id!==prefSection){previewDraft=null;colorEditor?.close(false);prefSection=id;pendingScroll={view:'settings',top:0};}
   render();
 }
 function describeJsonDraft(text){
@@ -71,17 +72,26 @@ function syncJsonSummary(){
   summaryEl.hidden=!text;if(text)summaryEl.textContent=text;
   if(box)box.setAttribute?.('aria-invalid',String(jsonBoxOpen&&!!jsonDraft.trim()&&text===t.jsonInvalidShort));
 }
+function renderPreview(){
+  const area=q('appearancePreview');
+  area.hidden=view!=='settings'||!['geometryGroup','colorsGroup','tooltipGroup'].includes(prefSection);
+  if(area.hidden)return;
+  // A typed value may be incomplete. Preview a valid draft locally, without
+  // writing it or clamping dependent settings until the edit is committed.
+  const effective=previewDraft?C.settings({...cfg,...previewDraft}):cfg;
+  setHTML('appearancePreview',UI.previewHTML(state,effective,prefSection,!!previewDraft));
+}
 function render(){
   UI.setLanguage(cfg.language);if(mountedLanguage!==UI.language)mount();
   document.documentElement.lang=UI.language;document.documentElement.dataset.theme=cfg.theme;
   q('overview').hidden=view!=='overview';q('prefsHolder').hidden=view!=='settings';q('prefs').hidden=view!=='settings';
   for(const [id,selected] of [['overviewTab',view==='overview'],['settings',view==='settings']]){q(id).setAttribute('aria-selected',String(selected));q(id).setAttribute('tabindex',selected?'0':'-1');}
   for(const id of groupIds){const selected=id===prefSection;q(id).hidden=!selected;q('pref_'+id).setAttribute('aria-selected',String(selected));q('pref_'+id).setAttribute('tabindex',selected?'0':'-1');}
-  q('appearancePreview').hidden=view!=='settings'||!['geometryGroup','colorsGroup'].includes(prefSection);
-  if(!q('appearancePreview').hidden)setHTML('appearancePreview',UI.previewHTML(state,cfg));
+  renderPreview();
   const info=C.badge(state||{},Date.now(),cfg);
   const plan=state?.usage?.plan||'';
-  q('plan').textContent=plan.replace(/^self_serve_/,'').replace(/_/g,' ');
+  q('plan').textContent=plan==='self_serve_business_prolite'?'Business ProLite':plan.replace(/^self_serve_/,'').replace(/_/g,' ');
+  q('plan').dataset.profile=C.profileKind(state?.usage);
   q('plan').hidden=!plan;
   const emptyState=!state?'empty':state.status==='loading'||state.status==='switching'?'loading':['signedOut','forbidden','limited','unsupported','identity','offline'].includes(state.status)?'error':'empty';
   q('meters').setAttribute('aria-busy',String(!state?.usage&&emptyState==='loading'));
@@ -89,7 +99,7 @@ function render(){
   q('compareProfiles').checked=remember;
   q('compareProfiles').disabled=privateTab||comparisonBusy||overviewRevision===0;
   renderMeters(state?.usage?UI.meters(state.usage,cfg,state):`<p class="empty" data-state="${emptyState}">${UI.esc(state?t[state.status]||t.loading:t.noTab)}</p>`);
-  setHTML('poolInfo',UI.poolHTML(state?.usage));
+  setHTML('poolInfo',state?.usage?UI.poolHTML(state.usage,false,state,cfg):'');
   for(const [id,markup] of [['additional',state?.usage?.additional?.length?`<details><summary>${t.additional}</summary>${state.usage.additional.map(p=>`<h2>${UI.esc(p.name)}</h2>${UI.meters(p,cfg)}`).join('')}</details>`:''],['resets',state?.usage?UI.resetsHTML(state.usage.resets,info.stale,state,cfg):'']]){
     const box=q(id),open=box.querySelector('details')?.open;
     const focusables=box.querySelectorAll?.('a,summary,button');
@@ -115,14 +125,18 @@ function render(){
   }
   q('colorSaveStatus').textContent=saveState==='saving'?t.saving:saveState==='saved'?t.saved:saveState==='error'?t.notSaved:t.autosave;q('colorSaveStatus').dataset.state=saveState;colorEditor?.update();
   q('backupStatus').textContent=backupState?t[backupState]:'';q('undoImport').hidden=!undoSettings;
-  q('exportSettings').disabled=importBusy;q('importSettings').disabled=importBusy;
+  q('retrySave').hidden=!failedCfg;
+  q('settingsJsonBox').readOnly=importBusy;
+  for(const key of ['exportSettings','importSettings','copyAppearance','copySettings','pasteClipboard','applyJsonBtn','saveDefaultPreset','clearDefaultPreset','undoImport']){
+    q(key).disabled=importBusy||copyBusy;
+  }
   q('jsonPanel').hidden=!jsonBoxOpen;q('toggleJsonBox').setAttribute('aria-expanded',String(jsonBoxOpen));
   if(document.activeElement!==q('settingsJsonBox')&&q('settingsJsonBox').value!==jsonDraft)q('settingsJsonBox').value=jsonDraft;
   syncJsonSummary();
   const presetTheme=defaultPreset?(t[defaultPreset.theme]||defaultPreset.theme):'';
   const presetMetric=defaultPreset?.metric==='used'?` · ${t.metricUsed}`:'';
   q('defaultPresetStatus').textContent=defaultPreset?`${t.personalDefault} · ${defaultPreset.diameter} px · ${presetTheme}${presetMetric}`:t.defaultEmpty;
-  q('applyDefaultPreset').disabled=!defaultPreset||importBusy;q('clearDefaultPreset').hidden=!defaultPreset;
+  q('applyDefaultPreset').disabled=!defaultPreset||importBusy||copyBusy;q('clearDefaultPreset').hidden=!defaultPreset;
   q('pin').hidden=isPinned;q('error').textContent=errorCode?t[errorCode]:errorMessage;
   q('modeHint').hidden=!cfg.hidden;
   if(pendingScroll){
@@ -135,25 +149,28 @@ function enqueue(desired,current){
   const write=async()=>{
     if(current!==revision)return false;
     saving++;
-    try{await chrome.storage.local.set({limitLiveSettings:desired});savedCfg=desired;if(current===revision){setError();saveState='saved';}return true;}
-    catch{if(current===revision){cfg=savedCfg;setError('','notSaved');saveState='error';}return false;}
+    try{await chrome.storage.local.set({limitLiveSettings:desired});savedCfg=desired;if(current===revision){failedCfg=null;setError();saveState='saved';}return current===revision;}
+    catch{if(current===revision){failedCfg=desired;cfg=savedCfg;setError('','notSaved');saveState='error';}return false;}
     finally{saving--;render();}
   };
   writes=writes.then(write,write);return writes;
 }
 function flush(){if(saveTimer!==null){clearTimeout(saveTimer);saveTimer=null;return enqueue(cfg,revision);}return writes;}
 function persist(patch,delay=0){
+  previewDraft=null;failedCfg=null;
   if(undoSettings||backupState){undoSettings=null;backupState='';}
   cfg=C.settings({...cfg,...patch});const current=++revision;saveState='saving';render();cancelDebounce();
   if(delay){saveTimer=setTimeout(()=>{saveTimer=null;enqueue(cfg,current)},delay);return Promise.resolve();}
   return enqueue(cfg,current);
 }
 function numericChange(key,event){
+  previewDraft=null;
   const [min,max]=C.numericLimits(key,cfg);
   const {integer,scale=1}=C.NUMERIC_SPECS[key];
   const raw=String(event.target.value),value=Number(raw);
   if(!raw.trim()||!Number.isFinite(value)||value<min||value>max||(integer&&!Number.isSafeInteger(value))){
     event.target.setAttribute?.('aria-invalid','true');
+    renderPreview();
     setError(t.invalidValue+' · '+(max===Number.MAX_SAFE_INTEGER?t.minValue+' '+min:min+'–'+max));
     return Promise.resolve(false);
   }
@@ -181,7 +198,7 @@ function bindSliderPair(key,rangeId,numId,resetId){
     // A fresh gesture supersedes any reset immediately, independent of timing.
     range.onpointerdown=()=>resetGuards.delete(rangeId);
     range.onkeydown=e=>{
-      if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();return reset();}
+      if(['Delete','Backspace'].includes(e.code||e.key)){e.preventDefault();return reset();}
       resetGuards.delete(rangeId);
     };
     const slide=(e,delay)=>{
@@ -215,7 +232,11 @@ function bindSliderPair(key,rangeId,numId,resetId){
     // (especially coupled warning/critical thresholds) to the settings object.
     const preview=()=>{
       const n=Number(num.value),[min,max]=C.numericLimits(key,cfg);
-      if(num.value===''||!Number.isFinite(n)||n<min||n>max||spec.integer&&!Number.isSafeInteger(n))return;
+      if(num.value===''||!Number.isFinite(n)||n<min||n>max||spec.integer&&!Number.isSafeInteger(n)){
+        previewDraft=null;renderPreview();return;
+      }
+      previewDraft={[key]:n/scale};
+      renderPreview();
       num.setAttribute?.('aria-invalid','false');
       UI.setRail(range,key,n,cfg);
       if(rangeId==='diameter'){
@@ -233,7 +254,7 @@ function bindSliderPair(key,rangeId,numId,resetId){
     num.onkeydown=e=>{
       if(e.key==='Enter'){e.preventDefault();return numericChange(key,e);}
       if(e.key==='Escape'){
-        e.preventDefault();num.value=String(UI.displayNumber(key,cfg));
+        e.preventDefault();previewDraft=null;renderPreview();num.value=String(UI.displayNumber(key,cfg));
         num.setAttribute?.('aria-invalid','false');setError();UI.setControls(document,cfg,q);
       }
     };
@@ -257,37 +278,60 @@ function bindRadioGroup(key,values,onPick){
   }
 }
 async function copySnapshot(kind){
+  if(copyBusy||importBusy)return false;
+  const source=failedCfg||cfg,at=revision;
+  copyBusy=true;backupState='';render();
   try{
     await flush();
-    const payload=kind==='appearance'?C.exportAppearance(cfg,version,saveState):C.exportSettings(cfg,version);
+    if(closed||at!==revision)return false;
+    const payload=kind==='appearance'?C.exportAppearance(source,version,saveState):C.exportSettings(source,version);
     const text=JSON.stringify(payload,null,2)+'\n';
-    jsonDraft=text;
-    if(typeof navigator.clipboard?.writeText==='function'){
-      try{await navigator.clipboard.writeText(text);backupState=kind==='appearance'?'copiedAppearance':'copiedSettings';setError();render();return true;}catch{}
+    let copied=false;
+    try{await navigator.clipboard.writeText(text);copied=true;}catch{}
+    if(closed||at!==revision)return false;
+    if(copied){
+      if(!jsonBoxOpen)jsonDraft=text;
+      backupState=kind==='appearance'?'copiedAppearance':'copiedSettings';
+    }else{
+      jsonDraft=text;jsonBoxOpen=true;backupState='copyFallback';
     }
-    jsonBoxOpen=true;backupState='copyFallback';setError();render();
-    q('settingsJsonBox')?.focus?.();q('settingsJsonBox')?.select?.();
-    return false;
-  }catch{setError('','transferError');render();return false;}
+    if(!failedCfg)setError();
+    render();
+    if(!copied){q('settingsJsonBox')?.focus?.();q('settingsJsonBox')?.select?.();}
+    return copied;
+  }catch{setError('','transferError');return false;}
+  finally{copyBusy=false;if(!closed)render();}
 }
-async function applyJsonText(text){
-  if(importBusy)return false;
+// All import sources share validation, scope and a single acknowledged undo.
+// Never let a delayed file or clipboard read replace an intervening edit.
+async function applySnapshot(read,source='json'){
+  if(importBusy||copyBusy)return false;
+  const at=revision;
   importBusy=true;backupState='';render();
   try{
-    const parsed=C.importSnapshot(String(text||''),cfg),previous=cfg;
-    if(await persist(parsed.settings)){undoSettings=previous;backupState='imported';jsonDraft=JSON.stringify(C.exportSettings(cfg,version),null,2)+'\n';setError();return true;}
-    return false;
-  }catch{setError('','importInvalid');q('settingsJsonBox')?.setAttribute?.('aria-invalid','true');return false;}
-  finally{importBusy=false;render();}
-}
-async function pasteFromClipboard(){
-  try{
-    if(typeof navigator.clipboard?.readText==='function'){
-      const text=await navigator.clipboard.readText();
-      if(text&&text.trim())return applyJsonText(text);
+    const text=await read();
+    if(closed)return false;
+    if(at!==revision){setError('','transferChanged');return false;}
+    if(source==='clipboard'&&(!text||!text.trim())){
+      jsonBoxOpen=true;backupState='clipboardFallback';setError();render();
+      q('settingsJsonBox')?.focus?.();q('settingsJsonBox')?.select?.();return false;
     }
-  }catch{}
-  jsonBoxOpen=true;render();q('settingsJsonBox')?.focus?.();return false;
+    const parsed=C.importSnapshot(text,cfg),previous=cfg;
+    if(await persist(parsed.settings)){
+      undoSettings=previous;backupState='imported';
+      if(source==='json')jsonDraft=text;
+      setError();return true;
+    }
+    return false;
+  }catch{
+    setError('','importInvalid');return false;
+  }finally{importBusy=false;if(!closed)render();}
+}
+function applyJsonText(text){return applySnapshot(()=>text);}
+function pasteFromClipboard(){
+  return applySnapshot(async()=>{
+    try{return await navigator.clipboard.readText();}catch{return '';}
+  },'clipboard');
 }
 async function saveAsDefaultPreset(){
   try{
@@ -320,15 +364,12 @@ async function exportFile(){
   }catch{setError('','transferError')}
   finally{if(url)setTimeout(()=>URL.revokeObjectURL(url),1000);render()}
 }
-async function importFile(event){
-  const file=event.target.files?.[0];event.target.value='';if(!file||importBusy)return;
-  importBusy=true;backupState='';render();
-  try{
+function importFile(event){
+  const file=event.target.files?.[0];event.target.value='';if(!file)return;
+  return applySnapshot(()=>{
     if(file.size>65536)throw new Error('File too large');
-    const parsed=C.importSnapshot(await file.text(),cfg),previous=cfg;
-    if(await persist(parsed.settings)){undoSettings=previous;backupState='imported';setError();}
-  }catch{setError('','importInvalid')}
-  finally{importBusy=false;render()}
+    return file.text();
+  },'file');
 }
 async function triggerRefresh(){
   if(refreshBusy||selectedTabId==null)return false;
@@ -380,6 +421,7 @@ function bind(){
   q('presetLight').onclick=()=>{setError();return persist({theme:'light',colorOverrides:{}});};
   q('restore').onclick=()=>{cancelDebounce();setError();return persist(C.resetAppearance(cfg));};
   q('dock').onclick=()=>persist({point:null});
+  q('retrySave').onclick=()=>failedCfg&&persist(failedCfg);
   q('copyAppearance').onclick=()=>copySnapshot('appearance');
   q('copySettings').onclick=()=>copySnapshot('settings');
   q('pasteClipboard').onclick=pasteFromClipboard;
@@ -400,7 +442,13 @@ const tabsObserver=typeof ResizeObserver==='function'?new ResizeObserver(([entry
 }):null;
 const onStorageChanged=(changes,area)=>{
   if(area!=='local')return;
-  if(changes.limitLiveSettings&&!saving&&saveTimer===null){cfg=C.settings(changes.limitLiveSettings.newValue);savedCfg=cfg;render();}
+  if(changes.limitLiveSettings&&!saving&&saveTimer===null){
+    const incoming=C.settings(changes.limitLiveSettings.newValue);
+    if(JSON.stringify(incoming)!==JSON.stringify(cfg)){
+      ++revision;undoSettings=null;backupState='';failedCfg=null;
+      savedCfg=cfg=incoming;saveState='idle';render();
+    }
+  }
   if(changes.limitLiveDefaultPreset){
     try{defaultPreset=changes.limitLiveDefaultPreset.newValue?C.importSettings(JSON.stringify(changes.limitLiveDefaultPreset.newValue)):null;}catch{defaultPreset=null;}
     render();
@@ -413,7 +461,12 @@ const onGlobalKeydown=e=>{
   // Physical codes win on every layout. Key is only a fallback on older hosts.
   const key=String(e.key||'').toLowerCase();
   const code=e.code&&e.code!=='Unidentified'?e.code:
-    /^[1-5]$/.test(key)?'Digit'+key:({c:'KeyC','с':'KeyC',r:'KeyR','к':'KeyR'})[key];
+    /^[1-5]$/.test(key)?'Digit'+key:({c:'KeyC','с':'KeyC',r:'KeyR','к':'KeyR',s:'KeyS','ы':'KeyS',o:'KeyO','щ':'KeyO'})[key];
+  if(code==='KeyS'||code==='KeyO'){
+    const settings=code==='KeyS';
+    e.preventDefault();setView(settings?'settings':'overview');
+    q(settings?'settings':'overviewTab')?.focus?.();return;
+  }
   if(view==='overview'){
     if(code==='KeyR'&&selectedTabId!=null){e.preventDefault();triggerRefresh();}
     else if(code==='KeyC'&&state?.usage){e.preventDefault();copyStatus();}

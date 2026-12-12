@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "ChatGPT Limit Live",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "minimum_chrome_version": "111",
-  "description": "Track shared Work, Codex and Excel limits, compare profiles and see burn rates and full reset deadlines in ChatGPT.",
+  "description": "Track ChatGPT quotas and effort, compare Personal and Work profiles, and plan saved resets with local estimates.",
   "permissions": [
     "storage",
     "alarms"

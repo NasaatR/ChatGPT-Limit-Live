@@ -17,7 +17,7 @@ function timestamp(value){
   if(!valid(day)||new Date(day).toISOString().slice(0,10)!==value.slice(0,10))return null;
   return instant(Date.parse(value));
 }
-function resetCredits(raw){
+function resetCredits(raw,now=null){
   if(!record(raw))return null;
   const available=raw.available_count??raw.available;
   if(!Number.isSafeInteger(available)||available<0||available>1000000)return null;
@@ -27,15 +27,16 @@ function resetCredits(raw){
   for(const c of detailsKnown&&available?items.slice(0,100):[]){
     if(!record(c)||token(c.status)!=='available')continue;
     const type=token(c.reset_type??c.type);
-    const weekly=['week','weekly','weekly_reset','weekly_only'].includes(type);
-    const short=['five_hour','5h','five_hour_reset','5h_only'].includes(type);
-    const title=weekly?'Weekly reset':short?'5-hour reset':plain(c.title);
+    const weekly=['week','weekly','weekly_reset','weekly_only','7d'].includes(type);
+    const short=['five_hour','five_hours','5h','5_hour','5_hours','five_hour_reset','5_hour_reset','5h_only','five_hour_only'].includes(type);
     const full=['full','full_reset','weekly_and_five_hour','weekly_and_5h','weekly_5h','weekly_and_5_hour','full_rate_limit_reset','codex_rate_limits'].includes(type);
+    const title=weekly?'Weekly reset':short?'5-hour reset':plain(c.title);
     const expiresAt=timestamp(c.use_by)??timestamp(c.use_by_at)??timestamp(c.use_by_timestamp)??timestamp(c.expires_at);
     details.push({title,expiresAt,...(full?{full:true}:{})});
   }
-  // Keep the nearest deadlines even if a large response is out of order.
-  if(details.length>Math.min(20,available))details.sort((a,b)=>(a.expiresAt??Infinity)-(b.expiresAt??Infinity));
+  // A lagging "available" row can be past its deadline. Don't let it crowd
+  // out an upcoming one when the server count or our bounded sample is smaller.
+  if(details.length>Math.min(20,available))details.sort((a,b)=>deadlineOrder(a.expiresAt,b.expiresAt,now));
   return {available,detailsKnown,details:details.slice(0,Math.min(20,available))};
 }
 function resetWire(resets){
@@ -50,7 +51,7 @@ function resetWire(resets){
   return result;
 }
 function expiryTone(at,now=Date.now()){
-  if(!instant(at))return 'unknown';
+  if(!instant(at)||!valid(now))return 'unknown';
   const left=at-now;
   return left<=0?'expired':left<DAY_MS?'urgent':left<2*DAY_MS?'soon':'normal';
 }
@@ -58,6 +59,33 @@ const POOL='Work / Codex / Excel';
 const ASTRA='GPT-6.3 Astra';
 const INSTANT='Instant';
 const instantModel=name=>/^(?:(?:chatgpt|gpt(?:_?\d+(?:_\d+)?)?)_)?instant(?:_chat|_20\d\d_\d\d_\d\d)?$/.test(name);
+const MODELS=Object.freeze([ASTRA,'GPT-6.2 Astra','GPT-6.2 Sol','GPT-6 Astra','GPT-6.1 Sol']);
+const EFFORTS=Object.freeze(['low','medium','high','max','ultra']);
+const LOCAL_EFFORTS=[
+  ['низкий','низкое','низкая','light','лёгкий','легкий'],['средний','среднее','средняя'],
+  ['высокий','высокое','высокая'],['максимальный','максимальное','максимальная','макс','maximum'],['ультра']
+];
+// Only explicit effort fields / selected controls may supply these values.
+// Do not look for keywords in arbitrary conversation or workspace text.
+function effortLevel(value){
+  if(record(value))value=value.level??value.value??value.name??value.slug??value.dots??value.rank??value.id;
+  if(Number.isInteger(value))return value>=1&&value<=5?EFFORTS[value-1]:'';
+  if(typeof value!=='string'||value.length>64)return '';
+  const label=value.toLowerCase().trim().replace(/^(?:(?:reasoning|thinking)\s+)?(?:effort|уровень усилий)\s*[:=]\s*/,'');
+  const rank=label.match(/^(?:(?:dot|level)[-_ ]?)?([1-5])(?:\s*\/\s*5)?$/);
+  if(rank)return EFFORTS[Number(rank[1])-1];
+  const i=EFFORTS.findIndex((key,i)=>label===key||LOCAL_EFFORTS[i].includes(label));
+  if(i>=0)return EFFORTS[i];
+  const tagged=label.match(/^(low|medium|high|max|ultra)(?:\s*\(dot[-_ ]?([1-5])\)|[-_ ]dot[-_ ]?([1-5]))$/);
+  return tagged&&EFFORTS[Number(tagged[2]||tagged[3])-1]===tagged[1]?tagged[1]:'';
+}
+function rawEffort(o){
+  return o?.active_effort??o?.selected_effort??o?.current_effort??o?.reasoning_effort??o?.reasoningEffort??
+    o?.reasoning?.effort??o?.thinking_effort??o?.thinking_level??o?.thinking?.effort??o?.effort_level??
+    o?.effortLevel??o?.effort_tier??o?.effort??o?.effort_dots??o?.effort_dot_count;
+}
+const modelSlug=/^gpt_?(6_3_astra|6_2_astra|6_2_sol|6_astra|6_1_sol)(?:_(low|medium|high|max|ultra|dot_[1-5]))?(?:_(fast|standard|ultrafast))?(?:_20\d\d_\d\d_\d\d)?$/;
+const boost=value=>value===1.5||typeof value==='string'&&/^(?:⚡\uFE0F?\s*)?1[.,]5\s*[x×х]?(?:\s*speed)?$/i.test(value.trim());
 function modelInfo(source){
   if(!record(source))return {};
   const selected=source.active_model??source.selected_model??source.current_model;
@@ -65,32 +93,39 @@ function modelInfo(source){
   const nested=record(descriptor)?descriptor:null;
   const name=token(nested?.slug??nested?.model_slug??nested?.name??nested?.id??
     selected??source.model_slug??source.model_name??descriptor);
-  const model=/^gpt_?6_3_astra(?:_fast|_standard|_ultrafast)?(?:_20\d\d_\d\d_\d\d)?$/.test(name)?ASTRA:
-    instantModel(name)?INSTANT:'';
+  const match=modelSlug.exec(name);
+  const model=match?MODELS.find(label=>token(label)==='gpt_'+match[1]):instantModel(name)?INSTANT:'';
   if(model===INSTANT)return {model};
+  const effort=effortLevel(rawEffort(nested)??rawEffort(source)??match?.[2]);
   const raw=nested?.speed??nested?.speed_mode??source.speed??source.speed_mode??source.service_tier;
-  const mode=token(record(raw)?raw.mode??raw.name:raw);
-  const explicit=nested?.speed_multiplier??source.speed_multiplier??(record(raw)?raw.multiplier:null);
-  const factor=explicit??raw;
+  const mode=token(record(raw)?raw.mode??raw.name??raw.label:raw);
+  const explicit=nested?.speed_multiplier??nested?.speedMultiplier??source.speed_multiplier??source.speedMultiplier??
+    (record(raw)?raw.multiplier:null);
   const fast=nested?.fast_mode??source.fast_mode;
   let speed='';
   if(['standard','normal'].includes(mode))speed='standard';
   else if(['ultrafast','ultra_fast'].includes(mode))speed='ultrafast';
-  else if(explicit!=null&&explicit!==1.5&&!(typeof explicit==='string'&&/^1[.,]5\s*[x×]?$/i.test(explicit))){
+  else if(explicit!=null&&!boost(explicit)){
     // An unsupported multiplier must not become a 1.5x label via a generic fast flag.
     speed='';
   }else if(['fast','fast_1_5x','fast_1_5','1_5x','1_5x_speed','speed_1_5x','1_5_speed','speed_1_5'].includes(mode)||
-          factor===1.5||typeof factor==='string'&&/^1[.,]5\s*[x×]?$/i.test(factor)||fast===true)speed='fast';
-  else if(model&&fast!==false)speed=name.match(/_(fast|standard|ultrafast)(?:_|$)/)?.[1]||'';
-  return {...(model?{model}:{}),...(speed?{speed}:{})};
+          boost(explicit??raw)||fast===true)speed='fast';
+  else if(model&&fast!==false)speed=match[3]||'';
+  return {...(model?{model}:{}),...(speed?{speed}:{}),...(effort?{effort}:{})};
 }
-// A parent's speed cannot attach to a different selected model.
+// A parent's speed and effort cannot attach to a different selected model.
 function selectedContext(...sources){
   let context={};
   for(const entry of sources){
+    if(!record(entry))continue;
     const row=modelInfo(entry);
-    if(row.model&&context.model&&context.model!==row.model)context={};
-    context={...context,...row};
+    const selection=entry.active_model??entry.selected_model??entry.current_model??entry.model;
+    if((row.model&&context.model&&context.model!==row.model)||
+       (!row.model&&(selection??entry.model_slug??entry.model_name)!=null))context={};
+    if(rawEffort(selection)!=null||rawEffort(entry)!=null)delete context.effort;
+    if([selection,entry].some(o=>o?.speed!=null||o?.speed_mode!=null||o?.speed_multiplier!=null||
+      o?.speedMultiplier!=null||o?.fast_mode!=null))delete context.speed;
+    Object.assign(context,row);
   }
   return context.model===INSTANT?{model:INSTANT}:context;
 }
@@ -183,11 +218,11 @@ function normalize(raw,now=Date.now()){
   const resets=[selected.saved_resets,selected.banked_resets,selected.rate_limit_reset_credits,
     selected.rate_limit?.saved_resets,selected.rate_limit?.banked_resets,selected.rate_limit?.rate_limit_reset_credits,
     raw.saved_resets,raw.banked_resets,raw.rate_limit_reset_credits]
-    .map(resetCredits).find(Boolean)??null;
+    .map(entry=>resetCredits(entry,now)).find(Boolean)??null;
   const plan=planName(raw.plan_type??raw.plan) || planName(selected.plan_type) ||
     planName(raw.workspace_type??raw.account_type);
   return {plan,windows,additional,resets,
-    ...selectedContext(raw,raw.model_context,selected,selected.model_context,selected.rate_limit)};
+    ...selectedContext(raw,raw.model_context,selected,selected.model_context,selected.rate_limit,selected.rate_limit?.model_context)};
 }
 // Only canonical labels cross into Chrome storage, messaging and copyable text.
 // Free-form server titles can include workspace names or emails.
@@ -208,7 +243,7 @@ function fullCredit(c){
 function safeUsage(usage){
   if(!usage)return null;
   const additional=usage.additional.map(p=>{
-    const name=[ASTRA,ASTRA+' · Fast 1.5x','Code review','Research','Deep research','Codex','Excel','Work'].includes(p.name)?p.name:'Additional';
+    const name=[...MODELS,...MODELS.map(m=>m+' · Fast 1.5x'),'Code review','Research','Deep research','Codex','Excel','Work'].includes(p.name)?p.name:'Additional';
     return {name,windows:p.windows};
   });
   const r=usage.resets;
@@ -228,37 +263,131 @@ function publicSnapshot(state){
 const HOUR=3600000, MIN_SAMPLE_MS=300000;
 const period=w=>w?.kind==='weekly'&&w.seconds===WEEK||w?.kind==='fiveHour'&&w.seconds===FIVE_HOURS;
 const validRate=n=>valid(n)&&n>=0&&n<=100*HOUR/MIN_SAMPLE_MS;
-// A single bounded history per verified profile. Preserve a minute's first
-// observation so rapid refreshes cannot push the baseline out of the ring.
-function observe(windows,at,previous={}){
-  const history={};
+// One point per minute plus a trailing reading and effort transitions, bounded
+// independently for each verified profile/window. Legacy triples only inform
+// overall burn. Extra fields are canonical labels, never DOM or response text.
+const MAX_TIER_GAP=10*60000;
+const tierMode=(model,speed)=>(model===''||MODELS.includes(model))&&['','standard','fast','ultrafast'].includes(speed);
+function sample(time,remaining,reset,effort,speed,model,cut){
+  const point=[time,remaining,reset];
+  if(EFFORTS.includes(effort)&&tierMode(model,speed)){
+    point.push(effort,speed,model);
+    if(cut===true)point.push(true);
+  }
+  return point;
+}
+const sameMode=(a,b)=>a[3]===b[3]&&a[4]===b[4]&&a[5]===b[5];
+function measureTiers(points,context){
+  const model=context.model||'',speed=context.speed||'';
+  if(!tierMode(model,speed))return {};
+  const totals=new Map();
+  for(let i=1;i<points.length;i++){
+    const a=points[i-1],b=points[i],ms=b[0]-a[0];
+    if(!a[3]||b[6]||!sameMode(a,b)||a[4]!==speed||a[5]!==model||ms>MAX_TIER_GAP)continue;
+    const total=totals.get(a[3])||{elapsed:0,spent:0};
+    total.elapsed+=ms;
+    total.spent+=a[1]-b[1];
+    totals.set(a[3],total);
+  }
+  const tierRates={};
+  for(const [tier,total] of totals){
+    if(total.elapsed<MIN_SAMPLE_MS)continue;
+    const rate=total.spent*HOUR/total.elapsed;
+    if(validRate(rate))tierRates[tier]=rate;
+  }
+  return Object.keys(tierRates).length?{tierRates,tierContext:{model,speed}}:{};
+}
+function cleanTierRates(w){
+  if(!record(w.tierRates)||!record(w.tierContext))return {};
+  const {model,speed}=w.tierContext;
+  if(!tierMode(model,speed))return {};
+  const tierRates={};
+  for(const level of EFFORTS)if(validRate(w.tierRates[level]))tierRates[level]=w.tierRates[level];
+  return Object.keys(tierRates).length?{tierRates,tierContext:{model,speed}}:{};
+}
+function observe(windows,at,previous={},usage={},discontinuity=false){
+  const history={},context=modelInfo(usage);
   for(const w of windows){
-    if(!period(w)||!instant(at)||!instant(w.resetAt)||w.resetAt<=at||w.resetAt-at>w.seconds*1000+2000)continue;
+    if(!period(w))continue;
+    delete w.recentRate;
+    delete w.tierRates;
+    delete w.tierContext;
+    if(!instant(at)||!instant(w.resetAt)||w.resetAt<=at||w.resetAt-at>w.seconds*1000+2000||
+        !valid(w.remaining)||w.remaining<0||w.remaining>100)continue;
     const points=[];
     const prior=previous?.[w.kind];
+    let current=sample(at,w.remaining,w.resetAt,context.effort,context.speed||'',context.model||'',discontinuity);
     if(Array.isArray(prior)){
       for(const row of prior.slice(-62)){
-        if(!Array.isArray(row))continue;
+        if(!Array.isArray(row)){points.length=0;continue;}
         const [time,remaining,reset]=row;
-        if(!instant(time)||time>=at||at-time>HOUR||!valid(remaining)||remaining<0||remaining>100||
-           !instant(reset)||Math.abs(reset-w.resetAt)>2000)continue;
+        if(!instant(time)||time>at||at-time>HOUR||!valid(remaining)||remaining<0||remaining>100||
+           !instant(reset)||Math.abs(reset-w.resetAt)>2000){points.length=0;continue;}
         const last=points.at(-1);
         if(last&&(time<=last[0]||remaining>last[1]))points.length=0;
-        points.push([time,remaining,reset]);
+        const clean=sample(time,remaining,reset,row[3],row[4],row[5],row[6]);
+        if(time===at){
+          // Reopening a cached snapshot does not assign past usage to a new selection.
+          if(remaining===w.remaining)current=clean;
+          else points.length=0;
+        }else points.push(clean);
       }
     }
     if(points.length&&w.remaining>points.at(-1)[1])points.length=0;
-    const first=points[0];
-    if(first&&at-first[0]>=MIN_SAMPLE_MS){
+    const a=points.at(-2),b=points.at(-1);
+    // Never collapse across a switch, even when A → B → A lasts just seconds.
+    if(a&&b[0]-a[0]<60000&&!b[6]&&!current[6]&&sameMode(a,b)&&sameMode(b,current)&&
+       (!b[3]||at-a[0]<=MAX_TIER_GAP))points.pop();
+    points.push(current);
+    const kept=points.slice(-62);
+    const first=kept[0];
+    if(at-first[0]>=MIN_SAMPLE_MS){
       const rate=(first[1]-w.remaining)*HOUR/(at-first[0]);
       if(validRate(rate))w.recentRate=rate;
     }
-    // Keep a trailing sample too, so we can detect a refund within the minute.
-    if(points.length>=2&&points.at(-1)[0]-points.at(-2)[0]<60000)points.pop();
-    points.push([at,w.remaining,w.resetAt]);
-    history[w.kind]=points.slice(-62);
+    Object.assign(w,measureTiers(kept,context));
+    history[w.kind]=kept;
   }
   return history;
+}
+// Only compare identical model/speed contexts. Zero is observed idle time,
+// unlike null (no usable evidence).
+function tierRate(w,usage,effort){
+  const context=modelInfo(usage);
+  const level=effort??context.effort;
+  if(!period(w)||!EFFORTS.includes(level)||w.tierContext?.model!==(context.model||'')||
+      w.tierContext?.speed!==(context.speed||''))return null;
+  const rate=w.tierRates?.[level];
+  return validRate(rate)?rate:null;
+}
+// Forecast a continuous session at each *observed* pace, using the current
+// balance. Compare both applicable limits. A five-hour window that renews
+// before exhaustion cannot hide an earlier-than-refresh weekly shortfall.
+function tierForecast(state,now=Date.now()){
+  const context=modelInfo(state?.usage);
+  const rows=state?.usage?.windows;
+  if(!context.effort||!instant(now)||!instant(state.updatedAt)||!Array.isArray(rows)||rows.length>2||
+     rows.some(w=>!record(w)||!valid(w.remaining)||w.remaining<0||w.remaining>100)||badge(state,now).stale)return [];
+  const windows=rows.filter(period);
+  if(!windows.length)return [];
+  return EFFORTS.slice(2).map(effort=>{
+    const row={effort,active:context.effort===effort,source:'unknown',kind:null,rate:null,hours:null,endsAt:null,beforeRefresh:null};
+    const empty=windows.find(w=>w.remaining===0);
+    if(empty)return {...row,source:'empty',kind:empty.kind,hours:0,endsAt:state.updatedAt,beforeRefresh:true};
+    const estimates=[];
+    for(const w of windows){
+      const rate=tierRate(w,context,effort);
+      if(rate===null||!valid(w.remaining)||w.remaining<=0||w.remaining>100||!instant(w.resetAt)||w.resetAt<=now||
+         w.resetAt-state.updatedAt>w.seconds*1000+2000)return row;
+      if(rate===0)continue;
+      const endsAt=instant(state.updatedAt+w.remaining*HOUR/rate);
+      if(!endsAt)continue;
+      estimates.push({source:'measured',kind:w.kind,rate,hours:Math.max(0,endsAt-now)/HOUR,
+        endsAt,beforeRefresh:endsAt<w.resetAt});
+    }
+    estimates.sort((a,b)=>Number(b.beforeRefresh)-Number(a.beforeRefresh)||a.endsAt-b.endsAt);
+    return {...row,...estimates[0]};
+  });
 }
 function burnRate(w,at,now=Date.now()){
   if(!period(w)||!instant(at)||at>now+2000||now-at>600000||!valid(w.remaining)||w.remaining<0||w.remaining>100)return null;
@@ -278,22 +407,72 @@ function burnRate(w,at,now=Date.now()){
   if(!instant(endsAt))return null;
   return {source:recent?'recent':'average',rate,hours,endsAt,beforeRefresh:endsAt<w.resetAt};
 }
-function fullDeadlines(resets){
-  if(!resets?.available||!resets.detailsKnown||!Array.isArray(resets.details))return [];
-  return resets.details.filter(fullCredit).map(c=>c.expiresAt).filter(at=>instant(at)!==null).sort((a,b)=>a-b);
+function availableCredits(resets){
+  if(!Number.isSafeInteger(resets?.available)||resets.available<=0||resets.available>1000000||
+     resets.detailsKnown!==true||!Array.isArray(resets.details))return [];
+  return resets.details.slice(0,Math.min(resets.available,20)).filter(record);
 }
+function fullDeadlines(resets){
+  return availableCredits(resets).filter(fullCredit).map(c=>c.expiresAt).filter(at=>instant(at)!==null).sort((a,b)=>a-b);
+}
+// Future deadlines first. If none are known, an undated credit is more
+// informative than a past deadline. When all have expired, show the latest.
+function deadlineOrder(a,b,now){
+  const rank=at=>!instant(at)?1:valid(now)&&at<=now?2:0;
+  const ar=rank(a),br=rank(b);
+  return ar-br||(ar===2?b-a:ar===1?0:a-b);
+}
+function nextReset(usage,now=Date.now(),fullOnly=false){
+  if(!valid(now)||!Array.isArray(usage?.windows))return null;
+  const kinds=usage.windows.filter(period).map(w=>w.kind);
+  let next=null;
+  for(const credit of availableCredits(usage.resets)){
+    const scope=fullCredit(credit)?'full':credit.title==='Weekly reset'?'weekly':
+      credit.title==='5-hour reset'?'fiveHour':null;
+    if(!scope||scope!=='full'&&(fullOnly||!kinds.includes(scope)))continue;
+    const deadline=instant(credit.expiresAt);
+    if(!next||deadlineOrder(deadline,next.deadline,now)<0)next={scope,deadline};
+  }
+  return next;
+}
+// Keep the full-reset contract for older callers. The UI can also advise on
+// a supported partial credit, but only for the matching observed allowance.
 function advisor(state,now=Date.now()){
-  if(!state?.usage||badge(state,now).stale||state.updatedAt>now+2000)return null;
-  const deadline=fullDeadlines(state.usage.resets).find(at=>at>now);
-  if(!deadline||deadline-now>=48*HOUR)return null;
-  const rows=state.usage.windows.filter(period);
-  const rates=rows.map(w=>({w,burn:burnRate(w,state.updatedAt,now)}));
+  return redemption(state,now,true);
+}
+function redemption(state,now=Date.now(),fullOnly=false){
+  const windows=state?.usage?.windows;
+  if(!instant(now)||!instant(state?.updatedAt)||!Array.isArray(windows)||windows.length>2||
+     Array.from(windows).some(w=>!record(w)||!valid(w.remaining)||w.remaining<0||w.remaining>100||
+       w.resetAt!=null&&(!instant(w.resetAt)||period(w)&&w.resetAt-state.updatedAt>w.seconds*1000+2000))||
+     badge(state,now).stale)return null;
+  const credit=nextReset(state.usage,now,fullOnly);
+  if(!credit?.deadline||credit.deadline<=now||credit.deadline-now>=48*HOUR)return null;
+  const {scope,deadline}=credit;
+  const rows=windows.filter(w=>period(w)&&(scope==='full'||scope===w.kind));
+  if(!rows.length)return null;
+  const rates=rows.map(w=>{
+    // Keep an observed zero for the selected tier. A flat trace must not
+    // borrow a positive rate from another effort level.
+    const recentRate=tierRate(w,state.usage)??w.recentRate;
+    return {w,burn:burnRate({...w,recentRate},state.updatedAt,now)};
+  });
   const first=rates.filter(x=>x.burn?.beforeRefresh&&x.burn.endsAt<deadline)
     .sort((a,b)=>a.burn.endsAt-b.burn.endsAt)[0];
   let reason='review';
-  if(first)reason=first.burn.source==='empty'?'depleted':first.burn.endsAt<=now?'review':'shortfall';
-  else if(rows.length&&rates.every(x=>x.burn))reason=rows.every(w=>w.resetAt<=deadline)?'refresh':'expiresFirst';
-  return {deadline,reason,kind:first?.w.kind??null,endsAt:first?.burn.endsAt??null};
+  // A partial reset cannot unlock an already exhausted, unrelated allowance.
+  const blocked=scope!=='full'&&windows.some(w=>period(w)&&w.kind!==scope&&w.remaining===0);
+  if(!blocked){
+    if(first)reason=first.burn.source==='empty'?'depleted':first.burn.endsAt<=now?'review':'shortfall';
+    else if(rates.every(x=>x.burn))reason=rows.every(w=>w.resetAt<=deadline)?'refresh':'expiresFirst';
+  }
+  // A local planning heuristic, never a service guarantee or a write. Leave
+  // five minutes to review and act. Inside that margin only "now" is useful.
+  const target=reason==='shortfall'?first.burn.endsAt:reason==='depleted'?now:reason==='expiresFirst'?deadline:null;
+  const windowStart=target===null?null:Math.max(now,Math.floor(target-15*60000));
+  const windowEnd=target===null?null:Math.max(now,Math.floor(target-5*60000));
+  return {deadline,reason,kind:first?.w.kind??null,endsAt:first?.burn.endsAt??null,
+    scope,windowStart,windowEnd,due:windowStart===now,tone:expiryTone(deadline,now)};
 }
 
 
@@ -514,7 +693,7 @@ function anchor(pixel,size,viewport) {const b=bounds(size,viewport);const clamp=
 function snapshot(input={}) {
   input=input&&typeof input==='object'?input:{};
   const statuses=['loading','switching','current','signedOut','forbidden','limited','unsupported','identity','offline'];
-  const cleanRows=rows=>(Array.isArray(rows)?rows:[]).slice(0,2).filter(w=>valid(w?.remaining)&&w.remaining>=0&&w.remaining<=100).map(w=>({kind:['weekly','fiveHour','other','unknown'].includes(w.kind)?w.kind:'unknown',seconds:valid(w.seconds)&&w.seconds>0&&w.seconds<=Number.MAX_SAFE_INTEGER/1000?w.seconds:null,remaining:w.remaining,used:Math.round((100-w.remaining)*1e6)/1e6,resetAt:instant(w.resetAt),...(validRate(w.recentRate)?{recentRate:w.recentRate}:{})}));
+  const cleanRows=rows=>(Array.isArray(rows)?rows:[]).slice(0,2).filter(w=>valid(w?.remaining)&&w.remaining>=0&&w.remaining<=100).map(w=>({kind:['weekly','fiveHour','other','unknown'].includes(w.kind)?w.kind:'unknown',seconds:valid(w.seconds)&&w.seconds>0&&w.seconds<=Number.MAX_SAFE_INTEGER/1000?w.seconds:null,remaining:w.remaining,used:Math.round((100-w.remaining)*1e6)/1e6,resetAt:instant(w.resetAt),...(validRate(w.recentRate)?{recentRate:w.recentRate}:{}),...cleanTierRates(w)}));
   const windows=cleanRows(input.usage?.windows);
   const r=input.usage?.resets;
   const safeResets=resetCredits(resetWire(r));
@@ -602,5 +781,5 @@ class Monitor {
     } finally {if(this.controller===controller)this.controller=null;}
   }
 }
-const api={POOL,ASTRA,INSTANT,publicSnapshot,profileKind,fullCredit,fullDeadlines,observe,burnRate,advisor,modelInfo,expiryTone,DEFAULTS,NUMERIC_SPECS,numericLimits,effectiveDefault,normalize,settings,identity,Monitor,place,anchor,snapshot,badge,color,gray,contrast,resetAppearance,tooltipPlace,COLOR_KEYS,palette,resetCredits,resetWire,exportSettings,exportAppearance,importSettings,importAppearance,importSnapshot,pacing,pillGeometry,selectWindows,selectBadgeWindow,limitTone};root.LimitLiveCore=api;if(typeof module!=='undefined')module.exports=api;
+const api={nextReset,redemption,POOL,ASTRA,INSTANT,MODELS,EFFORTS,tierForecast,tierRate,effortLevel,selectedContext,publicSnapshot,profileKind,fullCredit,fullDeadlines,observe,burnRate,advisor,modelInfo,expiryTone,DEFAULTS,NUMERIC_SPECS,numericLimits,effectiveDefault,normalize,settings,identity,Monitor,place,anchor,snapshot,badge,color,gray,contrast,resetAppearance,tooltipPlace,COLOR_KEYS,palette,resetCredits,resetWire,exportSettings,exportAppearance,importSettings,importAppearance,importSnapshot,pacing,pillGeometry,selectWindows,selectBadgeWindow,limitTone};root.LimitLiveCore=api;if(typeof module!=='undefined')module.exports=api;
 })(globalThis);

@@ -4,7 +4,7 @@
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require('playwright');
+const launch=require('./chromium-fixture.cjs');
 const C=require('../extension/core.js');
 const manifest=require('../extension/manifest.json');
 const file=name=>path.resolve(__dirname,'../extension',name);
@@ -17,12 +17,14 @@ const raw={
   ]},
   saved_resets:{available_count:1,items:[{status:'available',title:'Full reset',use_by:now+48600000}]}
 };
-const state=C.snapshot({status:'current',usage:C.normalize(raw),updatedAt:now});
 const errors=[];
 
 async function fixture(browser,width,settings={},motion='reduce'){
   const page=await browser.newPage({viewport:{width,height:600},reducedMotion:motion,serviceWorkers:'block'});
-  page.setDefaultTimeout(4000);
+  page.setDefaultTimeout(Number(process.env.SMOKE_TIMEOUT_MS)||4000);
+  // Every page represents a fresh poll, even when the entire matrix runs
+  // longer than the stale threshold on a busy CI runner.
+  const state=C.snapshot({status:'current',usage:C.normalize(raw),updatedAt:Date.now()});
   page.on('pageerror',err=>errors.push(err.message));
   await page.addInitScript(({cfg,state,version})=>{
     const local={limitLiveSettings:cfg},events=new Set();
@@ -65,23 +67,71 @@ async function bounds(page,label){
   });
   assert.deepEqual(failures,[],label+' '+JSON.stringify(failures.slice(0,6)));
 }
-// Examine rendered pixels too. Inherited colors and native controls can
-// introduce hue even when every literal in the stylesheet looks neutral.
-async function grayscale(page,label){
-  const png=(await page.screenshot({animations:'disabled'})).toString('base64');
-  const pixel=await page.evaluate(async data=>{
+// Inspect the rendered bitmap, not just CSS declarations. Hue must be confined
+// to semantic marks. Never exempt whole cards, panels or the settings preview.
+const hues={
+  dark:{healthy:'#54d89b',warning:'#ffc46b',danger:'#ff8585',fast:'#56d9fa',work:'#91baff',personal:'#f3a5cc'},
+  light:{healthy:'#08774e',warning:'#905300',danger:'#b52232',fast:'#006985',work:'#2057a2',personal:'#983b6c'}
+};
+async function grayscale(page,label,expected={}){
+  const png=(await page.screenshot({animations:'disabled',timeout:Math.max(Number(process.env.SMOKE_TIMEOUT_MS)||0,20000)})).toString('base64');
+  const problems=await page.evaluate(async({data,expected})=>{
     const blob=new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],{type:'image/png'});
     const img=await createImageBitmap(blob);
     const ctx=new OffscreenCanvas(img.width,img.height).getContext('2d');
     ctx.drawImage(img,0,0);
     const {data:bytes}=ctx.getImageData(0,0,img.width,img.height);
-    for(let i=0;i<bytes.length;i+=4){
-      if(bytes[i]!==bytes[i+1]||bytes[i]!==bytes[i+2])
-        return [i/4%img.width,Math.floor(i/4/img.width),...bytes.slice(i,i+3)];
+    const root=document.querySelector('#chatgpt-limit-live')?.shadowRoot||document;
+    const marks=[
+      '.fill','.tip-bar-fill','.pace-line','.tip-pace','.alert-mark','.deadline',
+      '.profile-head strong','.profile-window b','.plan[data-profile]',
+      '.speed-chip[data-speed=fast]','.effort-chip[data-effort=ultra]',
+      '.tier-estimate b','.redeem-time','.orb-tag','.preview-orb','.orb','.pill-shell',
+      '#color_ring','#color_warning','#color_critical','#colorPreview'
+    ];
+    const boxes=[];
+    for(const node of root.querySelectorAll(marks.join(','))){
+      const clip=node.closest('.popup-view,.orb-tooltip')?.getBoundingClientRect();
+      const pad=node.matches('.orb:focus-visible,.pill-shell:focus-visible')?7:1;
+      for(const b of node.getClientRects()){
+        if(!b.width||!b.height)continue;
+        boxes.push({
+          node,left:Math.max(b.left-pad,clip?.left??0),right:Math.min(b.right+pad,clip?.right??innerWidth),
+          top:Math.max(b.top-pad,clip?.top??0),bottom:Math.min(b.bottom+pad,clip?.bottom??innerHeight)
+        });
+      }
     }
-    return null;
-  },png);
-  assert.equal(pixel,null,label+' colored pixel '+pixel);
+    const contains=(b,x,y)=>x>=b.left&&x<=b.right&&y>=b.top&&y<=b.bottom;
+    const targets=Object.entries(expected).map(([selector,hex])=>({
+      selector,hex,rgb:hex.slice(1).match(/../g).map(s=>parseInt(s,16)),count:0,
+      regions:boxes.filter(b=>b.node.matches(selector))
+    }));
+    // Include offscreen rows and pseudo-elements in the stripe check. Pixel
+    // scanning below also catches visible rails drawn via gradients or shadows.
+    const rows='.quota,.profile,.profile-window,.tip-window,.reset-credit,.tip-credit,.check-row,.slider-row,.color-row,.settings-group';
+    for(const row of root.querySelectorAll(rows)){
+      for(const pseudo of [null,'::before','::after']){
+        const style=getComputedStyle(row,pseudo);
+        if(!parseFloat(style.borderLeftWidth))continue;
+        ctx.clearRect(0,0,1,1);ctx.fillStyle=style.borderLeftColor;ctx.fillRect(0,0,1,1);
+        const [r,g,b,a]=ctx.getImageData(0,0,1,1).data;
+        if(a&&(r!==g||r!==b))return ['colored left border',row.className,pseudo,style.borderLeftColor];
+      }
+    }
+    for(let i=0;i<bytes.length;i+=4){
+      if(bytes[i]===bytes[i+1]&&bytes[i]===bytes[i+2])continue;
+      const x=i/4%img.width+.5,y=Math.floor(i/4/img.width)+.5;
+      if(!boxes.some(b=>contains(b,x,y))){
+        const e=root.elementFromPoint(x,y);
+        return ['colored chrome pixel',x,y,...bytes.slice(i,i+3),e?.id||e?.className];
+      }
+      for(const t of targets){
+        if(t.rgb.every((value,j)=>Math.abs(value-bytes[i+j])<=6)&&t.regions.some(b=>contains(b,x,y)))t.count++;
+      }
+    }
+    return targets.filter(t=>t.count<2).map(t=>[t.selector,'missing rendered hue',t.hex,t.count]);
+  },{data:png,expected});
+  assert.deepEqual(problems,[],label+' '+JSON.stringify(problems));
 }
 async function layouts(browser){
   let count=0;
@@ -99,9 +149,16 @@ async function layouts(browser){
       if(i===5)await page.click('#toggleJsonBox');
       const label=[width,language,theme,i].join('/');
       await bounds(page,label);
-      if(width===320||width===400)await grayscale(page,label);
+      if(width===320||width===400){
+        const colors=hues[theme];
+        await grayscale(page,label,i===0&&!spacing&&width===400?{
+          '.quota.primary .fill':colors.healthy,'.quota.secondary .fill':colors.danger,
+          '.speed-chip[data-speed=fast]':colors.fast
+        }:{});
+      }
       count++;
     }
+    if(process.env.SMOKE_VERBOSE)console.log('Passed',width,language,theme);
     await page.close();
   }
   console.log(count+' popup views fit, including text spacing and reduced motion');
@@ -158,7 +215,8 @@ async function controls(browser){
   await page.click('#color_ring');
   await page.locator('#hex_ring').fill('#00ff6b');
   await page.locator('#hex_ring').press('Tab');
-  await grayscale(page,'custom RGB swatch and preview');
+  await page.locator('#colorPreview').scrollIntoViewIfNeeded();
+  await grayscale(page,'custom RGB swatch and preview',{'#colorPreview':'#00ff6b'});
   await page.locator('#colorR').dblclick({position:{x:17,y:12}});
   assert.equal(await page.inputValue('#colorRNumber'),'51');
   await page.click('#settings');
@@ -302,13 +360,20 @@ async function comparison(browser){
     assert.equal(await page.locator('.profile-reset[data-expiry=soon]').count(),1);
     assert.equal(await page.locator('.burn-rate').count(),2);
     assert.match(await page.locator('#poolInfo').innerText(),/GPT-6.3 Astra[\s\S]*1\.5x/);
-    await bounds(page,label);await grayscale(page,label);
+    const colors=hues[theme];
+    await bounds(page,label);
+    await grayscale(page,label,width===400?{
+      '.profile:first-child .profile-head strong':colors.work,
+      '.profile:nth-child(2) .profile-head strong':colors.personal,
+      '.profile-reset[data-expiry=soon] .deadline':colors.warning
+    }:{});
     assert.doesNotMatch(await page.innerText('body'),/secret|Private account|[ab01]{64}/);
     count++;
     if(width===320&&language==='en'&&theme==='light'){
       await page.evaluate(()=>{fixture.now+=2300});
       await page.waitForFunction(()=>document.querySelector('.profile-reset[data-expiry="urgent"] [data-clock]')?.textContent==='23h 59m 58s');
       assert.equal(await page.locator('.profile-reset[data-expiry=soon]').count(),1);
+      await grayscale(page,label+' countdown',{'.profile-reset[data-expiry=urgent] .deadline':colors.danger});
       await page.locator('.reset-help summary').click();
       await page.evaluate(async()=>{
         const a=document.querySelector('.reset-help summary');
@@ -395,8 +460,9 @@ async function lowHeight(browser){
   console.log('Compact 320x256 viewport, text spacing and focus passed in EN and RU');
 }
 
-(async()=>{
-  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--disable-gpu','--disable-lcd-text']});
+module.exports={fixture,popup,installComparison,bounds,grayscale,errors};
+if(require.main===module)(async()=>{
+  const browser=await launch();
   try{
     await lowHeight(browser);
     await layouts(browser);

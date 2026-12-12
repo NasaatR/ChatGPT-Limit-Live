@@ -7,23 +7,23 @@ function words(ru){
 const t=ru?{title:'Лимиты',scope:C.POOL,remaining:'осталось',weekly:'Неделя',fiveHour:'5 часов',unknown:'Период не указан',window:'Период',reset:'Сброс',awaiting:'Ожидаем сброс',settings:'Настройки',collapse:'Свернуть',hide:'Скрыть · оставить процент на иконке',expand:'Развернуть',drag:'Перетаскивай за любую свободную часть. Стрелки — переместить, Home — в угол.',theme:'Тема',system:'Авто',light:'Светлая',dark:'Тёмная',size:'Размер панели',small:'Компактный',normal:'Обычный',large:'Крупный',position:'Угол по умолчанию',right:'Справа',left:'Слева',interval:'Обновление',sec:'сек.',appearance:'Оформление',panel:'Круг',compact:'Строка',display:'На странице',restore:'Сбросить оформление',dock:'Вернуть в угол',stale:'Данные устарели',checked:'Проверено',loading:'Получаем лимиты…',switching:'Проверяем аккаунт…',signedOut:'Войди в ChatGPT',forbidden:'Нет доступа к статистике',limited:'Сервер просит подождать',unsupported:'Формат статистики изменился',identity:'Не определён аккаунт',offline:'Нет связи со статистикой',open:'Открыть ChatGPT',noTab:'Открой ChatGPT, чтобы получать лимиты.',pin:'Закрепи расширение через меню пазла Chrome — процент будет виден сверху.',note:'Обычный Chat / Instant не расходует общий лимит.',additional:'Другие лимиты',days:'д',hours:'ч',minutes:'м',notSaved:'Не удалось сохранить настройки',source:'Последняя выбранная вкладка ChatGPT',empty:'Нет данных',update:'Обнови вкладку ChatGPT'}:{title:'Allowance',scope:C.POOL,remaining:'remaining',weekly:'Weekly',fiveHour:'5 hours',unknown:'Window unspecified',window:'Window',reset:'Resets',awaiting:'Awaiting reset',settings:'Settings',collapse:'Collapse',hide:'Hide · keep percentage on toolbar',expand:'Expand',drag:'Drag any free part. Arrow keys to move, Home to dock.',theme:'Theme',system:'Auto',light:'Light',dark:'Dark',size:'Panel size',small:'Compact',normal:'Standard',large:'Large',position:'Default corner',right:'Right',left:'Left',interval:'Refresh',sec:'sec.',appearance:'Appearance',panel:'Circle',compact:'Pill',display:'On the page',restore:'Reset appearance',dock:'Dock to corner',stale:'Last known data',checked:'Checked',loading:'Fetching allowance…',switching:'Checking account…',signedOut:'Sign in to ChatGPT',forbidden:'Usage access denied',limited:'Server asked us to wait',unsupported:'Usage format changed',identity:'Account unavailable',offline:'Usage service unavailable',open:'Open ChatGPT',noTab:'Open ChatGPT to receive usage updates.',pin:'Pin this extension in Chrome’s puzzle menu to keep the percentage visible.',note:'Plain Chat / Instant doesn’t use this shared pool.',additional:'Other limits',days:'d',hours:'h',minutes:'m',notSaved:'Could not save preferences',source:'Last selected ChatGPT tab',empty:'No data',update:'Reload the ChatGPT tab'};
 Object.assign(t,ru?{circleSize:'Размер круга',colors:'Цвета',geometry:'Круг и цифры',behavior:'Поведение',ringWidth:'Толщина дуги',numberScale:'Размер цифр',fontWeight:'Насыщенность цифр',decimals:'Знаков после запятой',roundCaps:'Закруглять дугу',track:'Показывать дорожку',shadow:'Мягкая тень',adaptiveColors:'Выделять низкий остаток',tooltip:'Подсказка при наведении',tooltipDelay:'Задержка подсказки',backgroundOpacity:'Непрозрачность фона',resetColors:'Сбросить цвета',invalidColor:'Введи цвет в формате #RRGGBB',invalidValue:'Проверь число и допустимый диапазон',lowContrast:'У текста низкий контраст с фоном. Можно изменить цвета или сбросить их.',percentColor:'Процент',ringColor:'Дуга',backgroundColor:'Фон круга',pillColor:'Фон плашки',pillTextColor:'Текст плашки',tooltipColor:'Фон подсказки',tooltipTextColor:'Текст подсказки',tooltipBorderColor:'Обводка подсказки',trackColor:'Цвет дорожки',warningColor:'Остаток ≤30%',criticalColor:'Остаток ≤10%',presets:'Готовые цвета',milliseconds:'мс',tipHint:'Период и время сброса — при наведении'}:{circleSize:'Circle size',colors:'Colors',geometry:'Circle and numbers',behavior:'Behavior',ringWidth:'Arc width',numberScale:'Number size',fontWeight:'Number weight',decimals:'Decimal places',roundCaps:'Round arc ends',track:'Show track',shadow:'Soft shadow',adaptiveColors:'Highlight low allowance',tooltip:'Hover details',tooltipDelay:'Tooltip delay',backgroundOpacity:'Background opacity',resetColors:'Reset colors',invalidColor:'Enter a color as #RRGGBB',invalidValue:'Check the number and allowed range',lowContrast:'Text has low contrast against its background. Adjust or reset the colors.',percentColor:'Percentage',ringColor:'Arc',backgroundColor:'Circle background',pillColor:'Pill background',pillTextColor:'Pill text',tooltipColor:'Tooltip background',tooltipTextColor:'Tooltip text',tooltipBorderColor:'Tooltip border',trackColor:'Track color',warningColor:'Remaining ≤30%',criticalColor:'Remaining ≤10%',presets:'Color presets',milliseconds:'ms',tipHint:'Hover for the window and reset time'});
 Object.assign(t,ru?{autosave:'Изменения сохраняются автоматически',saving:'Сохраняем…',saved:'Сохранено автоматически',done:'Готово',editColor:'Изменить цвет',defaultColor:'По умолчанию',eyedropper:'Пипетка',pickUnavailable:'Пипетка недоступна. Используй HEX или ползунки.',red:'Красный',green:'Зелёный',blue:'Синий',resetUnknown:'Сервис не передал данные о сбросах',noResets:'Нет доступных сбросов',usageReset:'Сброс лимита',fullReset:'Полный сброс (неделя + 5 ч)',noExpiry:'Срок действия не указан',expired:'Срок истёк',resetHint:'Применение и подтверждение — в ChatGPT. Выбери нужный аккаунт или рабочее пространство.',detailsUnavailable:'Сроки действия не получены'}:{autosave:'Changes save automatically',saving:'Saving…',saved:'Saved automatically',done:'Done',editColor:'Edit color',defaultColor:'Use default',eyedropper:'Eyedropper',pickUnavailable:'Eyedropper unavailable. Use HEX or the sliders.',red:'Red',green:'Green',blue:'Blue',resetUnknown:'The service did not return reset data',noResets:'No resets available',usageReset:'Usage reset',fullReset:'Full reset (Weekly + 5 hr)',noExpiry:'No expiration returned',expired:'Expired',resetHint:'Apply and confirm in ChatGPT. Select the correct account or workspace.',detailsUnavailable:'Expiration details unavailable'});
-Object.assign(t,ru?{overview:'Обзор',general:'Общие',language:'Язык',browserLanguage:'Авто',widget:'Плавающий индикатор',resetDetails:'Сроки действия',manageResets:'Лимиты и сбросы',tooltipFontSize:'Размер текста',tooltipWidth:'Ширина подсказки',transfer:'Перенос настроек',exportSettings:'Экспорт файла',importSettings:'Импорт файла',backupHint:'Снимок в JSON без токенов и аккаунтов: оформление, язык, режим и положение.',exported:'Экспорт запущен',imported:'Настройки импортированы',undoImport:'Отменить',importUndone:'Предыдущие настройки восстановлены',importInvalid:'Не удалось применить. Вставь корректный JSON Limit Live до 64 КБ.',transferError:'Не удалось открыть или сохранить файл',regular:'Обычная',medium:'Средняя',semibold:'Полужирн.',bold:'Жирная',settingsHint:'Изменения сохраняются автоматически',remainingLabel:'Остаток лимита'}:{overview:'Overview',general:'General',language:'Language',browserLanguage:'Browser',widget:'Floating widget',resetDetails:'Expiration details',manageResets:'Limits & resets',tooltipFontSize:'Text size',tooltipWidth:'Tooltip width',transfer:'Settings backup',exportSettings:'Export file',importSettings:'Import file',backupHint:'Allowlisted JSON without tokens or account IDs: appearance, language, mode and position.',exported:'Export started',imported:'Settings imported',undoImport:'Undo',importUndone:'Previous settings restored',importInvalid:'Could not import. Provide a valid Limit Live settings or appearance JSON up to 64 KB.',transferError:'Could not open or save the file',regular:'Regular',medium:'Medium',semibold:'Semibold',bold:'Bold',settingsHint:'Changes save automatically',remainingLabel:'Allowance remaining'});
+Object.assign(t,ru?{overview:'Обзор',general:'Общие',language:'Язык',browserLanguage:'Авто',widget:'Плавающий индикатор',resetDetails:'Сроки действия',manageResets:'Лимиты и сбросы',tooltipFontSize:'Размер текста',tooltipWidth:'Ширина подсказки',transfer:'Перенос настроек',exportSettings:'Экспорт файла',importSettings:'Импорт файла',backupHint:'Стиль меняет только оформление. Все настройки включают язык, режим, положение и частоту обновления. Без данных аккаунта.',exported:'Экспорт запущен',imported:'Настройки импортированы',undoImport:'Отменить',importUndone:'Предыдущие настройки восстановлены',importInvalid:'Не удалось применить. Вставь корректный JSON Limit Live до 64 КБ.',transferError:'Не удалось открыть или сохранить файл',regular:'Обычная',medium:'Средняя',semibold:'Полужирн.',bold:'Жирная',settingsHint:'Изменения сохраняются автоматически',remainingLabel:'Остаток лимита'}:{overview:'Overview',general:'General',language:'Language',browserLanguage:'Browser',widget:'Floating widget',resetDetails:'Expiration details',manageResets:'Limits & resets',tooltipFontSize:'Text size',tooltipWidth:'Tooltip width',transfer:'Settings backup',exportSettings:'Export file',importSettings:'Import file',backupHint:'Appearance covers the widget style. All settings also include language, mode, position and refresh interval. No account data.',exported:'Export started',imported:'Settings imported',undoImport:'Undo',importUndone:'Previous settings restored',importInvalid:'Could not import. Provide a valid Limit Live settings or appearance JSON up to 64 KB.',transferError:'Could not open or save the file',regular:'Regular',medium:'Medium',semibold:'Semibold',bold:'Bold',settingsHint:'Changes save automatically',remainingLabel:'Allowance remaining'});
 Object.assign(t,ru?{openUsage:'К лимитам',moreResetDetails:'Часть сроков действия не получена',lastReset:'Последний сброс аккаунта',notProvided:'Нет данных',lastResetHint:'Этот API не передаёт время последнего сброса. Дата выдачи сохранённого сброса и изменение лимита не подтверждают его использование.',usageFallback:'Если ссылка не открылась: ChatGPT → Настройки → Использование. Проверь аккаунт и рабочее пространство.',historyRoute:'История сохранённых сбросов: приложение → Settings → Usage & billing → History.'}:{openUsage:'Open Usage',moreResetDetails:'Some expiration details are unavailable',lastReset:'Last account reset',notProvided:'Not provided',lastResetHint:'This API does not return the last reset time. A banked-reset grant date or an allowance change does not establish when a reset was used.',usageFallback:'If the link does not open: ChatGPT → Settings → Usage. Check the account and workspace.',historyRoute:'Banked reset history: desktop app → Settings → Usage & billing → History.'});
-Object.assign(t,ru?{widgetTab:'Виджет',hoverTab:'Подсказка',appTab:'Приложение',transferTab:'Перенос',alerts:'Предупреждения',preview:'Предпросмотр',hoverHint:'Остаток, следующее обновление и сроки действия сохранённых сбросов.',resetHelp:'История и помощь',bankedResets:'Сохранённые сбросы',iconOnly:'Только иконка',resetsIn:'Обновится через',expires:'Использовать до',expiresIn:'Срок истечёт через',modeHint:'Процент на иконке Chrome остаётся видимым.',fresh:'Обновлено',auto:'Обновляется автоматически',showFiveHour:'Мини-виджет 5 часов',showPeriodTags:'Подписи 7д / 5ч',showPacing:'Прогноз темпа',widgetLayout:'Расположение пары',layoutRow:'Рядом',layoutColumn:'Стопкой',shortWeekly:'7д',shortFiveHour:'5ч',shortOther:'О'}:{widgetTab:'Widget',hoverTab:'Hover',appTab:'App',transferTab:'Backup',alerts:'Alerts',preview:'Live preview',hoverHint:'Remaining allowance, next refresh and saved-reset expiration.',resetHelp:'History & help',bankedResets:'Saved resets',iconOnly:'Toolbar only',resetsIn:'Refreshes in',expires:'Use by',expiresIn:'Expires in',modeHint:'The Chrome toolbar percentage stays visible.',fresh:'Updated',auto:'Updates automatically',showFiveHour:'5-hour mini widget',showPeriodTags:'7d / 5h labels',showPacing:'Pace forecast',widgetLayout:'Pair layout',layoutRow:'Side by side',layoutColumn:'Stacked',shortWeekly:'7d',shortFiveHour:'5h',shortOther:'W'});
-Object.assign(t,ru?{dblClickHint:'Двойной клик по ползунку сбрасывает к значению по умолчанию',resetParam:'Сбросить',extended:'Расш.',customPreset:'Свои',paceAhead:'запас темпа',paceSteady:'Ровный темп',paceDepleted:'Исчерпан',paceRunsOut:'Темп: хватит на ~',paceLeft:'',refreshNow:'Обновить сейчас',refreshCooldown:'Обновление каждые 5 сек.',copyAppearance:'Копировать стиль',copySettings:'Копировать всё',copiedAppearance:'Стиль скопирован в буфер',copiedSettings:'Настройки скопированы в буфер',copyFallback:'Буфер недоступен — выдели и скопируй JSON ниже',pasteJson:'Вставить / JSON',pasteClipboard:'Из буфера',applyJson:'Применить JSON',jsonPlaceholder:'Вставь JSON настроек или стиля Limit Live…',personalDefault:'Свой пресет по умолчанию',saveAsDefault:'Сделать пресетом',applyDefault:'Применить пресет',clearDefault:'Удалить',defaultSaved:'Текущие настройки сохранены как пресет',defaultApplied:'Применён твой пресет по умолчанию',defaultCleared:'Сохранённый пресет удалён',defaultEmpty:'Свой пресет пока не сохранён',channelResetHint:'Двойной клик по ползунку — сброс канала',filesSection:'Резервная копия файла',clipboardSection:'Буфер обмена и JSON',displayMetric:'Отображение',metricRemaining:'Остаток',metricUsed:'Расход',used:'использовано',warningAt:'Порог внимания',criticalAt:'Критический порог',thresholdOff:'Выкл.',copyStatus:'Копировать статус',statusCopied:'Статус скопирован',jsonValidPrefix:'Готово',jsonInvalidShort:'Вставь корректный JSON Limit Live',jsonKindAppearance:'Стиль',jsonKindSettings:'Все настройки',badgeSource:'Значок в панели',badgeWeekly:'Неделя (7д)',badgeFiveHour:'5 часов (5ч)',badgeLowest:'Минимум',badgeSourceHint:'Выбирает окно лимита для процента и предупреждения на иконке Chrome.'}:{dblClickHint:'Double-click any slider to reset its value',resetParam:'Reset',extended:'Ext',customPreset:'Custom',paceAhead:'pace buffer',paceSteady:'On linear pace',paceDepleted:'Depleted',paceRunsOut:'At this pace ~',paceLeft:' left',refreshNow:'Refresh now',refreshCooldown:'Refresh available every 5s',copyAppearance:'Copy appearance',copySettings:'Copy all JSON',copiedAppearance:'Appearance JSON copied',copiedSettings:'Settings JSON copied',copyFallback:'Clipboard unavailable — copy JSON below',pasteJson:'Paste / Edit JSON',pasteClipboard:'Paste clipboard',applyJson:'Apply JSON',jsonPlaceholder:'Paste Limit Live settings or appearance JSON…',personalDefault:'Personal default preset',saveAsDefault:'Save as default',applyDefault:'Apply default',clearDefault:'Clear',defaultSaved:'Saved as personal default preset',defaultApplied:'Personal default preset applied',defaultCleared:'Saved default preset cleared',defaultEmpty:'No personal default saved yet',channelResetHint:'Double-click slider to reset channel',filesSection:'File backup',clipboardSection:'Clipboard & JSON',displayMetric:'Display',metricRemaining:'Remaining',metricUsed:'Used',used:'used',warningAt:'Warning at',criticalAt:'Critical at',thresholdOff:'Off',copyStatus:'Copy status',statusCopied:'Status copied',jsonValidPrefix:'Ready',jsonInvalidShort:'Enter valid Limit Live JSON',jsonKindAppearance:'Appearance',jsonKindSettings:'All settings',badgeSource:'Toolbar badge',badgeWeekly:'Weekly (7d)',badgeFiveHour:'5-hour (5h)',badgeLowest:'Lowest',badgeSourceHint:'Chooses which quota window drives the Chrome icon percentage and alert.'});
+Object.assign(t,ru?{widgetTab:'Виджет',hoverTab:'Подсказка',appTab:'Общие',transferTab:'Перенос',alerts:'Предупреждения',preview:'Предпросмотр',hoverHint:'Остаток, следующее обновление и сроки действия сохранённых сбросов.',resetHelp:'История и помощь',bankedResets:'Сохранённые сбросы',iconOnly:'Только иконка',resetsIn:'Обновится через',expires:'Использовать до',expiresIn:'Срок истечёт через',modeHint:'Процент на иконке Chrome остаётся видимым.',fresh:'Обновлено',auto:'Обновляется автоматически',showFiveHour:'Мини-виджет 5 часов',showPeriodTags:'Подписи 7д / 5ч',showPacing:'Прогноз темпа',widgetLayout:'Расположение пары',layoutRow:'Рядом',layoutColumn:'Стопкой',shortWeekly:'7д',shortFiveHour:'5ч',shortOther:'О'}:{widgetTab:'Widget',hoverTab:'Tooltip',appTab:'General',transferTab:'Backup',alerts:'Alerts',preview:'Live preview',hoverHint:'Remaining allowance, next refresh and saved-reset expiration.',resetHelp:'History & help',bankedResets:'Saved resets',iconOnly:'Toolbar only',resetsIn:'Refreshes in',expires:'Use by',expiresIn:'Expires in',modeHint:'The Chrome toolbar percentage stays visible.',fresh:'Updated',auto:'Updates automatically',showFiveHour:'5-hour mini widget',showPeriodTags:'7d / 5h labels',showPacing:'Pace forecast',widgetLayout:'Pair layout',layoutRow:'Side by side',layoutColumn:'Stacked',shortWeekly:'7d',shortFiveHour:'5h',shortOther:'W'});
+Object.assign(t,ru?{dblClickHint:'Двойной клик по ползунку сбрасывает к значению по умолчанию',resetParam:'Сбросить',extended:'Расш.',customPreset:'Свои',paceAhead:'запас темпа',paceSteady:'Ровный темп',paceDepleted:'Исчерпан',paceRunsOut:'Темп: хватит на ~',paceLeft:'',refreshNow:'Обновить сейчас',refreshCooldown:'Обновление каждые 5 сек.',copyAppearance:'Копировать стиль',copySettings:'Копировать всё',copiedAppearance:'Стиль скопирован в буфер',copiedSettings:'Настройки скопированы в буфер',copyFallback:'Буфер недоступен — выдели и скопируй JSON ниже',pasteJson:'Ввести JSON',pasteClipboard:'Импорт из буфера',applyJson:'Применить JSON',jsonPlaceholder:'Вставь JSON настроек или стиля Limit Live…',personalDefault:'Личный пресет',saveAsDefault:'Сохранить пресет',applyDefault:'Применить пресет',clearDefault:'Удалить',defaultSaved:'Текущие настройки сохранены как пресет',defaultApplied:'Применён твой пресет по умолчанию',defaultCleared:'Сохранённый пресет удалён',defaultEmpty:'Пресет пока не сохранён',channelResetHint:'Двойной клик по ползунку — сброс канала',filesSection:'Файл JSON',clipboardSection:'Буфер обмена и JSON',displayMetric:'Отображение',metricRemaining:'Остаток',metricUsed:'Расход',used:'использовано',warningAt:'Порог внимания',criticalAt:'Критический порог',thresholdOff:'Выкл.',copyStatus:'Копировать статус',statusCopied:'Статус скопирован',jsonValidPrefix:'Готово',jsonInvalidShort:'Вставь корректный JSON Limit Live',jsonKindAppearance:'Стиль',jsonKindSettings:'Все настройки',badgeSource:'Значок в панели',badgeWeekly:'Неделя (7д)',badgeFiveHour:'5 часов (5ч)',badgeLowest:'Минимум',badgeSourceHint:'Выбирает окно лимита для процента и предупреждения на иконке Chrome.'}:{dblClickHint:'Double-click any slider to reset its value',resetParam:'Reset',extended:'Ext',customPreset:'Custom',paceAhead:'pace buffer',paceSteady:'On linear pace',paceDepleted:'Depleted',paceRunsOut:'At this pace ~',paceLeft:' left',refreshNow:'Refresh now',refreshCooldown:'Refresh available every 5s',copyAppearance:'Copy appearance',copySettings:'Copy settings',copiedAppearance:'Appearance JSON copied',copiedSettings:'Settings JSON copied',copyFallback:'Clipboard unavailable — copy JSON below',pasteJson:'Edit JSON',pasteClipboard:'Import clipboard',applyJson:'Apply JSON',jsonPlaceholder:'Paste Limit Live settings or appearance JSON…',personalDefault:'Personal default preset',saveAsDefault:'Save as default',applyDefault:'Apply default',clearDefault:'Clear',defaultSaved:'Saved as personal default preset',defaultApplied:'Personal default preset applied',defaultCleared:'Saved default preset cleared',defaultEmpty:'No personal default saved yet',channelResetHint:'Double-click slider to reset channel',filesSection:'File backup',clipboardSection:'Clipboard & JSON',displayMetric:'Display',metricRemaining:'Remaining',metricUsed:'Used',used:'used',warningAt:'Warning at',criticalAt:'Critical at',thresholdOff:'Off',copyStatus:'Copy status',statusCopied:'Status copied',jsonValidPrefix:'Ready',jsonInvalidShort:'Enter valid Limit Live JSON',jsonKindAppearance:'Appearance',jsonKindSettings:'All settings',badgeSource:'Toolbar badge',badgeWeekly:'Weekly (7d)',badgeFiveHour:'5-hour (5h)',badgeLowest:'Lowest',badgeSourceHint:'Chooses which quota window drives the Chrome icon percentage and alert.'});
 Object.assign(t,ru?{
   fast:'Fast 1.5x',standard:'Стандартная',pool:'Общий лимит',
   speedHint:'Для GPT-6.3 Astra режим Fast 1.5x обозначает скорость. Расход зависит от тарифа и задачи. Проценты передаёт сервер.',
-  monoHint:'Цвета отображаются в оттенках серого. Исходные значения RGB сохраняются в резервной копии.',
+  monoHint:'Дуга меняет цвет по остатку. Образец показывает итог, HEX — базовый цвет. Свой цвет заменяет автоматический. Фон и текст остаются серыми.',
   low:'Мало',critical:'Критично',loadingPool:'Проверяем общий лимит…',today:'Сегодня',shortcuts:'Клавиши',minValue:'Минимум',atMost:'Максимум',
-  keyHint:'Обзор — C копирует статус, R обновляет данные. В настройках клавиши 1–5 переключают вкладки при любой раскладке.',
+  keyHint:'S открывает настройки, O — обзор. В обзоре C копирует статус, R обновляет данные. Клавиши 1–5 выбирают раздел настроек. Раскладка любая.',
   fitHint:'На странице размер подстраивается под окно.',resetHintKey:'Двойной клик или клавиша Delete — сброс.'
 }:{
   fast:'Fast 1.5x',standard:'Standard',pool:'Shared allowance',
   speedHint:'For GPT-6.3 Astra, Fast 1.5x describes speed. Usage varies by plan and task. Percentages come from the server.',
-  monoHint:'Colors display in grayscale. Backups keep the original RGB values.',
+  monoHint:'The arc follows your balance. Swatches show the result, HEX shows the base. Custom colors override automatic tones. Text and backgrounds stay neutral.',
   low:'Low',critical:'Critical',loadingPool:'Checking shared allowance…',today:'Today',shortcuts:'Shortcuts',minValue:'Minimum',atMost:'Maximum',
-  keyHint:'In Overview, C copies status and R refreshes. In Settings, use 1–5 to switch tabs on either keyboard layout.',
+  keyHint:'S opens Settings, O opens Overview. In Overview, C copies status and R refreshes. In Settings, 1–5 switch sections. Works on either keyboard layout.',
   fitHint:'On the page, the widget fits the available space.',resetHintKey:'Double-click or press Delete to reset.'
 });
 Object.assign(t,ru?{
@@ -52,6 +52,19 @@ Object.assign(t,ru?{
   resetAdvice:'Reset advice',forecastToggle:'Burn rate and reset advice'
 });
 
+Object.assign(t,ru?{
+  digits:'Числа', pair:'Периоды и прогноз', arc:'Дуга и фон', accountData:'Профили и обновление',
+  clipboardFallback:'Вставь JSON в поле ниже и нажми «Применить JSON».',
+  transferChanged:'Настройки изменились. Повтори импорт, чтобы применить снимок.',
+  tryAgain:'Повторить сохранение',previewOff:'Подсказки выключены',previewFit:'Уменьшено',draft:'Предпросмотр без сохранения',
+  copyAllLabel:'Копировать все настройки'
+}:{
+  digits:'Numbers', pair:'Periods and forecast', arc:'Arc and background', accountData:'Profiles and refresh',
+  clipboardFallback:'Paste JSON below, then choose Apply JSON.',
+  transferChanged:'Settings changed. Repeat the import to apply this snapshot.',
+  tryAgain:'Retry save',previewOff:'Tooltips are off',previewFit:'Scaled down',draft:'Previewing unsaved changes',
+  copyAllLabel:'Copy all settings'
+});
 return t;
 }
 const t=words(false);
@@ -98,7 +111,8 @@ function projected(w,state,now=Date.now()){
   if(!state)return paceSummary(w);
   if(C.badge(state,now).stale)return null;
   const pace=C.pacing(w,now);
-  const burn=C.burnRate(w,state.updatedAt,now);
+  const tierRate=C.tierRate(w,state.usage);
+  const burn=C.burnRate(tierRate==null?w:{...w,recentRate:tierRate},state.updatedAt,now);
   if(!pace&&!burn)return null;
   const base={...pace,status:'steady',text:w.recentRate===0||w.remaining===100?t.flat:t.reviewing};
   if(!burn)return base;
@@ -111,23 +125,60 @@ function projected(w,state,now=Date.now()){
     (ru?'Хватит на ≈':'≈')+duration+(ru?'':' left');
   const rate=burn.rate<.01?(ru?'<0,01':'<0.01'):new Intl.NumberFormat(language,{maximumFractionDigits:2}).format(burn.rate);
   return {...base,status:burn.beforeRefresh?'fast':'ahead',text,rate:rate+' '+t.perHour,
-    source:burn.source==='recent'?t.recent:t.average};
+    source:tierRate!=null?effortName(state.usage.effort):burn.source==='recent'?t.recent:t.average};
 }
 function paceHTML(p,tip=false){
   if(!p)return '';
   const rate=p.rate?`<span class="burn-rate" title="${esc(p.source)}">${esc(p.source)} · ${esc(p.rate)}</span>`:'';
   return `<div class="${tip?'tip-pace':'pace-line'}" data-pace="${p.status}">${esc(p.text)}${rate}</div>`;
 }
+function redemptionWindow(a,now=Date.now(),short=false){
+  if(!a?.windowStart)return '';
+  const day=at=>new Date(at).toDateString();
+  const stamp=at=>day(at)===day(now)?shortTime(at):new Intl.DateTimeFormat(language,{
+    day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'
+  }).format(at);
+  const immediate=ru?'сейчас':'now';
+  let span=immediate;
+  if(!a.due){
+    const from=stamp(a.windowStart);
+    const to=day(a.windowStart)===day(a.windowEnd)?shortTime(a.windowEnd):stamp(a.windowEnd);
+    span=from+'–'+to;
+  }else if(a.windowEnd-now>=60000)span=immediate+' – '+stamp(a.windowEnd);
+  const optional=a.reason==='expiresFirst';
+  if(short)return (optional?(ru?'Если нужен · ':'If needed · '):(ru?'Применить · ':'Redeem · '))+span;
+  return (optional?(ru?'Если нужен сброс, лучше применить ':'If needed, best time to redeem · '):
+    (ru?'Лучшее время для сброса · ':'Best time to redeem · '))+span;
+}
+function adviceParts(state,cfg={},now=Date.now()){
+  const a=cfg.showPacing===false?null:C.redemption(state,now);
+  if(!a)return null;
+  const scope=a.scope==='full'?t.full:a.scope==='weekly'?t.weeklyReset:t.fiveHourReset;
+  const explanations=ru?{
+    depleted:'Лимит исчерпан. Сброс пригодится, если нельзя ждать.',
+    shortfall:'При текущем темпе запас закончится раньше срока действия сброса.',
+    refresh:'Лимит обновится сам. Сначала дождись обновления.',
+    expiresFirst:'Запаса должно хватить. Сброс пригодится перед большой задачей.',
+    review:'Проверь остаток и срок действия перед большой задачей.'
+  }:{
+    depleted:'The limit is reached. Consider a reset if work cannot wait.',
+    shortfall:'At this pace the allowance will run out before the reset expires.',
+    refresh:'Wait for the scheduled refresh before using a reset.',
+    expiresFirst:'You have enough at this pace. Consider a reset only for a larger task.',
+    review:'Check your balance and the expiry before a large task.'
+  };
+  const kind=a.kind&&a.scope==='full'&&a.reason!=='review'?' · '+label({kind:a.kind}):'';
+  return {a,reason:scope+kind+' · '+explanations[a.reason],timing:redemptionWindow(a,now)};
+}
 function adviceText(state,cfg={}){
-  if(cfg.showPacing===false)return '';
-  const a=C.advisor(state,Date.now());
-  if(!a)return '';
-  const title=a.kind&&a.reason!=='review'?label({kind:a.kind})+' · ':'';
-  return title+t[a.reason];
+  const parts=adviceParts(state,cfg);
+  return parts?[parts.reason,parts.timing].filter(Boolean).join(' '):'';
 }
 function adviceHTML(state,cfg={}){
-  const text=adviceText(state,cfg);
-  return text?`<p class="reset-advice" role="note" aria-label="${t.resetAdvice}">${esc(text)}</p>`:'';
+  const p=adviceParts(state,cfg);
+  if(!p)return '';
+  const timing=p.timing?`<strong class="redeem-time" data-due="${p.a.due}">${esc(p.timing)}</strong>`:'';
+  return `<p class="reset-advice" role="note" aria-label="${t.resetAdvice}">${timing}${esc(p.reason)}</p>`;
 }
 function liveClock(at,now=Date.now()){
   if(at<=now)return t.expired;
@@ -165,15 +216,17 @@ function profilesHTML(profiles,cfg={},hasActive=true,now=Date.now()){
       const m=windowMetric(w,cfg);
       const due=w.resetAt&&w.resetAt<=now;
       const val=due?'—':percent(m.value,cfg.decimals);
-      return `<div class="profile-window"><span>${esc(label(w))}</span><b>${esc(val)}</b></div>`;
+      const tone=due||!connected||cfg.adaptiveColors===false?'unknown':C.limitTone(w.remaining,cfg);
+      return `<div class="profile-window" data-tone="${tone}"><span>${esc(label(w))}</span><b>${esc(val)}</b></div>`;
     }).join('');
-    const dates=C.fullDeadlines(usage.resets);
-    const unknown=usage.resets?.details?.some(c=>C.fullCredit(c)&&!c.expiresAt);
-    const next=dates.find(at=>at>now)??(unknown?null:dates.at(-1));
-    const tone=C.expiryTone(next,now);
-    const clock=next||unknown?`<div class="profile-reset" data-expiry="${tone}"${next?' title="'+esc(t.expires+' '+dateTime(next))+'"':''}><span>${t.full}</span><strong class="deadline">${['soon','urgent'].includes(tone)?svg('clock'):''}${next?clockHTML(next,now):t.noExpiry}</strong></div>`:'';
+    const next=C.nextReset(usage,now);
+    const at=next?.deadline,tone=C.expiryTone(at,now);
+    const resetName=next?.scope==='weekly'?t.weeklyReset:next?.scope==='fiveHour'?t.fiveHourReset:t.full;
+    const a=connected&&cfg.showPacing!==false?C.redemption(state,now):null;
+    const time=redemptionWindow(a,now,true);
+    const clock=next?`<div class="profile-reset" data-expiry="${tone}"${at?' title="'+esc(t.expires+' '+dateTime(at))+'"':''}><span>${resetName}</span><strong class="deadline">${['soon','urgent'].includes(tone)?svg('clock'):''}${at?clockHTML(at,now):t.noExpiry}</strong>${time?`<span class="redeem-time" data-due="${a.due}">${esc(time)}</span>`:''}</div>`:'';
     const when=now-state.updatedAt>=86400000?dateTime(state.updatedAt):shortTime(state.updatedAt);
-    return `<section class="profile" data-active="${row.active?'yes':'no'}" aria-label="${esc(title)}"${row.active?' aria-current="true"':''}>
+    return `<section class="profile" data-profile="${kind}" data-active="${row.active?'yes':'no'}" aria-label="${esc(title)}"${row.active?' aria-current="true"':''}>
       <div class="profile-head"><strong>${esc(title)}</strong><small>${status}</small></div>
       <div class="profile-windows">${windows}</div>${clock}
       <small class="profile-checked" title="${esc(dateTime(state.updatedAt))}">${t.checked} ${esc(when)}</small>
@@ -220,7 +273,7 @@ function meters(usage,cfg={},state=null){
     const chip=shortTag(w),pace=showPace?projected(w,state):null;
     const markLeft=pace?(m.usedMode?Math.round((100-pace.timeRemainingPercent)*10)/10:pace.timeRemainingPercent):0;
     const mark=Number.isFinite(markLeft)&&pace?`<div class="pace-mark" style="left:${markLeft}%" aria-hidden="true"></div>`:'';
-    return `<section class="quota ${i?'secondary':'primary'}${dual?' compact-card':''}" data-tone="${tone}"><div class="quota-line"><span class="quota-name">${esc(label(w))}${alertMark(tone)}</span>${dual&&chip?`<span class="quota-chip">${esc(chip)}</span>`:''}${dual?'':`<div class="quota-value"><strong>${esc(percent(m.value,decimals))}</strong><small>${m.unitText}</small></div>`}</div>${dual?`<div class="quota-value"><strong>${esc(percent(m.value,decimals))}</strong><small>${m.unitText}</small></div>`:''}<div class="track" role="meter" aria-label="${esc(label(w)+' '+m.unitText)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${m.value}"><div class="fill ${tone==='normal'?'':tone}" style="width:${m.value}%"></div>${mark}</div><div class="reset"><span>${dual?t.reset:t.resetsIn}</span><strong>${esc(countdown(w.resetAt)||'—')}</strong></div>${w.resetAt?`<div class="reset-date">${timeHTML(w.resetAt)}</div>`:''}${paceHTML(pace)}</section>`;
+    return `<section class="quota ${i?'secondary':'primary'}${dual?' compact-card':''}" data-tone="${tone}" data-adaptive="${cfg.adaptiveColors!==false&&!(state&&C.badge(state,Date.now()).stale)}"><div class="quota-line"><span class="quota-name">${esc(label(w))}${alertMark(tone)}</span>${dual&&chip?`<span class="quota-chip">${esc(chip)}</span>`:''}${dual?'':`<div class="quota-value"><strong>${esc(percent(m.value,decimals))}</strong><small>${m.unitText}</small></div>`}</div>${dual?`<div class="quota-value"><strong>${esc(percent(m.value,decimals))}</strong><small>${m.unitText}</small></div>`:''}<div class="track" role="meter" aria-label="${esc(label(w)+' '+m.unitText)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${m.value}"><div class="fill ${tone==='normal'?'':tone}" style="width:${m.value}%"></div>${mark}</div><div class="reset"><span>${dual?t.reset:t.resetsIn}</span><strong>${esc(countdown(w.resetAt)||'—')}</strong></div>${w.resetAt?`<div class="reset-date">${timeHTML(w.resetAt)}</div>`:''}${paceHTML(pace)}</section>`;
   }).join('');
   return dual?`<div class="quota-grid">${cards}</div>`:cards;
 }
@@ -262,23 +315,23 @@ function colorControl(key){
 }
 const settingsSections=[['geometryGroup','Widget','widgetTab'],['colorsGroup','Colors','colors'],['tooltipGroup','Hover','hoverTab'],['generalGroup','App','appTab'],['backupGroup','Backup','transferTab']];
 function controls({mode=true}={}){
-  const section=(id,title,body)=>`<section class="settings-group" id="${id}" role="tabpanel" aria-labelledby="pref_${id}" hidden><h2 class="settings-title">${title}</h2>${body}</section>`;
+  const section=(id,title,body)=>`<section class="settings-group" id="${id}" role="tabpanel" aria-labelledby="pref_${id}" hidden><h2 class="settings-title${['tooltipGroup','generalGroup','colorsGroup'].includes(id)?' sr-only':''}">${title}</h2>${body}</section>`;
   const colorGroup=(title,keys)=>`<div class="field-group"><h3>${title}</h3>${keys.map(colorControl).join('')}</div>`;
   return `<section class="preferences" id="prefs" hidden>
     ${mode?`<div id="mode" class="segments mode" role="radiogroup" aria-label="${t.display}"><button type="button" role="radio" id="modePanel" aria-checked="false">${t.panel}</button><button type="button" role="radio" id="modeCompact" aria-checked="false">${t.compact}</button><button type="button" role="radio" id="modeIcon" aria-checked="false">${t.iconOnly}</button></div>`:''}
-    <nav class="settings-nav" role="tablist" aria-label="${t.settings}">${settingsSections.map(([id,,key],i)=>`<button type="button" id="pref_${id}" role="tab" aria-controls="${id}" aria-keyshortcuts="${i+1}">${t[key]}</button>`).join('')}</nav>
-    <div id="appearancePreview" class="appearance-preview" hidden></div>
-    ${section('generalGroup',t.general,`${radioControl('language',t.language,[['en','English'],['ru','Русский'],['system',t.browserLanguage]])}${radioControl('theme',t.theme,[['dark',t.dark],['light',t.light],['system',t.system]])}${radioControl('position',t.position,[['left',t.left],['right',t.right]])}${radioControl('badgeSource',t.badgeSource,[['weekly',t.badgeWeekly],['fiveHour',t.badgeFiveHour],['lowest',t.badgeLowest]])}<p class="note micro-hint">${t.badgeSourceHint}</p>
-      <div class="profile-options"><label class="check-row">${t.compare}<input type="checkbox" role="switch" id="compareProfiles" aria-describedby="compareHint" disabled></label><p class="note" id="compareHint">${t.compareHint}</p></div><div class="field-group slider-stack">${numberControl('interval')}</div><button type="button" id="dock" class="text-button">${svg('dock')}${t.dock}</button><div class="field-group"><h3>${t.shortcuts}</h3><p class="note">${t.keyHint}</p><p class="note">${t.speedHint}</p></div>`)}
-    ${section('geometryGroup',t.geometry,`<div class="slider-stack">${diameterPrefControl()}${numberControl('ringWidth')}${numberControl('numberScale')}</div><p class="note micro-hint">${t.resetHintKey} ${t.fitHint}</p><div class="field-group">${radioControl('fontWeight',t.fontWeight,[[400,t.regular,'font-weight:400'],[500,t.medium,'font-weight:500'],[600,t.semibold,'font-weight:600'],[700,t.bold,'font-weight:700']],'compact-segments')}<div class="settings-split">${radioControl('decimals',t.decimals,[['0','0'],['1','1'],['2','2']])}${radioControl('widgetLayout',t.widgetLayout,[['row',t.layoutRow],['column',t.layoutColumn]])}</div>${radioControl('metric',t.displayMetric,[['remaining',t.metricRemaining],['used',t.metricUsed]])}</div><div class="field-group">${toggleControl('showFiveHour')}${toggleControl('showPeriodTags')}${toggleControl('showPacing')}</div><div class="field-group">${toggleControl('roundCaps')}${toggleControl('track')}${colorControl('track')}${toggleControl('shadow')}${numberControl('backgroundOpacity')}</div>`)}
-    ${section('colorsGroup',t.colors,`<div class="preset-bar"><div class="segments presets" role="group" aria-label="${t.presets}"><button type="button" id="presetDark" aria-pressed="false">ChatGPT Dark</button><button type="button" id="presetLight" aria-pressed="false">${t.light}</button></div><span id="colorCustomBadge" class="custom-badge" hidden>${t.customPreset}</span></div><p class="note micro-hint">${t.monoHint}</p>${colorGroup(t.widget,['percent','ring','background','pill','pillText'])}${colorGroup(t.tooltip,['tooltip','tooltipText','tooltipBorder'])}${colorGroup(t.alerts,['warning','critical'])}${toggleControl('adaptiveColors')}<div class="slider-stack">${numberControl('warningAt')}${numberControl('criticalAt')}</div>${colorEditor()}<button type="button" class="text-button" id="resetColors">${t.resetColors}</button><p id="contrastHint" class="note contrast-hint" role="status"></p>`)}
+    <div class="settings-head"><nav class="settings-nav" role="tablist" aria-label="${t.settings}">${settingsSections.map(([id,,key],i)=>`<button type="button" id="pref_${id}" role="tab" aria-controls="${id}" aria-keyshortcuts="${i+1}" title="${esc(t[key])} · ${i+1}">${t[key]}</button>`).join('')}</nav>
+    <div id="appearancePreview" class="appearance-preview" hidden></div></div>
+    ${section('generalGroup',t.general,`${radioControl('language',t.language,[['en','English'],['ru','Русский'],['system',t.browserLanguage]])}${radioControl('theme',t.theme,[['dark',t.dark],['light',t.light],['system',t.system]])}${radioControl('position',t.position,[['left',t.left],['right',t.right]])}<button type="button" id="dock" class="text-button">${svg('dock')}${t.dock}</button><div class="field-group"><h3>${t.accountData}</h3>${radioControl('badgeSource',t.badgeSource,[['weekly',t.badgeWeekly],['fiveHour',t.badgeFiveHour],['lowest',t.badgeLowest]])}<p class="note micro-hint">${t.badgeSourceHint}</p>
+      <div class="profile-options"><label class="check-row">${t.compare}<input type="checkbox" role="switch" id="compareProfiles" aria-describedby="compareHint" disabled></label><p class="note" id="compareHint">${t.compareHint}</p></div><div class="slider-stack">${numberControl('interval')}</div></div><div class="field-group"><h3>${t.shortcuts}</h3><p class="note">${t.keyHint}</p><p class="note">${t.speedHint}</p></div>`)}
+    ${section('geometryGroup',t.geometry,`<div class="slider-stack">${diameterPrefControl()}${numberControl('ringWidth')}${numberControl('numberScale')}</div><p class="note micro-hint">${t.resetHintKey} ${t.fitHint}</p><div class="field-group"><h3>${t.digits}</h3>${radioControl('fontWeight',t.fontWeight,[[400,t.regular,'font-weight:400'],[500,t.medium,'font-weight:500'],[600,t.semibold,'font-weight:600'],[700,t.bold,'font-weight:700']],'compact-segments')}<div class="settings-split">${radioControl('decimals',t.decimals,[['0','0'],['1','1'],['2','2']])}${radioControl('metric',t.displayMetric,[['remaining',t.metricRemaining],['used',t.metricUsed]])}</div></div><div class="field-group"><h3>${t.pair}</h3>${radioControl('widgetLayout',t.widgetLayout,[['row',t.layoutRow],['column',t.layoutColumn]])}${toggleControl('showFiveHour')}${toggleControl('showPeriodTags')}${toggleControl('showPacing')}</div><div class="field-group"><h3>${t.arc}</h3>${toggleControl('roundCaps')}${toggleControl('track')}${colorControl('track')}${toggleControl('shadow')}${numberControl('backgroundOpacity')}</div>`)}
+    ${section('colorsGroup',t.colors,`<div class="preset-bar"><div class="segments presets" role="group" aria-label="${t.presets}"><button type="button" id="presetDark" aria-pressed="false">${t.dark}</button><button type="button" id="presetLight" aria-pressed="false">${t.light}</button></div><span id="colorCustomBadge" class="custom-badge" hidden>${t.customPreset}</span></div><p class="note micro-hint">${t.monoHint}</p>${colorGroup(t.widget,['percent','ring','background','pill','pillText'])}${colorGroup(t.tooltip,['tooltip','tooltipText','tooltipBorder'])}${colorGroup(t.alerts,['warning','critical'])}${toggleControl('adaptiveColors')}<div class="slider-stack">${numberControl('warningAt')}${numberControl('criticalAt')}</div>${colorEditor()}<button type="button" class="text-button" id="resetColors">${t.resetColors}</button><p id="contrastHint" class="note contrast-hint" role="status"></p>`)}
     ${section('tooltipGroup',t.tooltip,`${toggleControl('tooltip')}<div class="slider-stack">${numberControl('tooltipFontSize')}${numberControl('tooltipWidth')}${numberControl('tooltipDelay')}</div><p class="note">${t.hoverHint}</p>`)}
     ${section('backupGroup',t.transfer,`<p class="note backup-hint">${t.backupHint}</p>
-      <div class="field-group"><h3>${t.clipboardSection}</h3><div class="backup-actions"><button type="button" id="copyAppearance" class="action-button">${svg('copy')}${t.copyAppearance}</button><button type="button" id="copySettings" class="action-button">${svg('copy')}${t.copySettings}</button></div><div class="backup-subactions"><button type="button" id="pasteClipboard" class="text-button">${svg('paste')}${t.pasteClipboard}</button><button type="button" id="toggleJsonBox" class="text-button" aria-expanded="false" aria-controls="jsonPanel">${t.pasteJson}</button></div><div id="jsonPanel" class="json-panel" hidden><textarea id="settingsJsonBox" class="json-box" rows="5" spellcheck="false" placeholder="${esc(t.jsonPlaceholder)}" aria-label="${esc(t.pasteJson)}" aria-describedby="jsonSummary"></textarea><p id="jsonSummary" class="note micro-hint" aria-live="polite" hidden></p><div class="backup-actions"><button type="button" id="applyJsonBtn" class="action-button">${svg('check')}${t.applyJson}</button></div></div></div>
+      <div class="field-group"><h3>${t.clipboardSection}</h3><div class="backup-actions"><button type="button" id="copyAppearance" class="action-button">${svg('copy')}${t.copyAppearance}</button><button type="button" id="copySettings" class="action-button" aria-label="${esc(t.copyAllLabel)}">${svg('copy')}${t.copySettings}</button></div><div class="backup-subactions"><button type="button" id="pasteClipboard" class="action-button">${svg('paste')}${t.pasteClipboard}</button><button type="button" id="toggleJsonBox" class="text-button" aria-expanded="false" aria-controls="jsonPanel">${t.pasteJson}</button></div><div class="transfer-feedback"><p id="backupStatus" class="note" role="status" aria-live="polite"></p><button type="button" id="undoImport" class="text-button" hidden>${t.undoImport}</button></div><div id="jsonPanel" class="json-panel" hidden><textarea id="settingsJsonBox" autocomplete="off" class="json-box" rows="5" spellcheck="false" placeholder="${esc(t.jsonPlaceholder)}" aria-label="${esc(t.pasteJson)}" aria-describedby="jsonSummary"></textarea><p id="jsonSummary" class="note micro-hint" aria-live="polite" hidden></p><div class="backup-actions"><button type="button" id="applyJsonBtn" class="action-button">${svg('check')}${t.applyJson}</button></div></div></div>
       <div class="field-group"><h3>${t.personalDefault}</h3><div class="preset-card"><span id="defaultPresetStatus" class="note preset-note">${t.defaultEmpty}</span><div class="backup-actions"><button type="button" id="saveDefaultPreset" class="action-button">${t.saveAsDefault}</button><button type="button" id="applyDefaultPreset" class="action-button" disabled>${t.applyDefault}</button><button type="button" id="clearDefaultPreset" class="text-button" hidden>${t.clearDefault}</button></div></div></div>
       <div class="field-group"><h3>${t.filesSection}</h3><div class="backup-actions"><button type="button" id="exportSettings" class="action-button">${svg('download')}${t.exportSettings}</button><button type="button" id="importSettings" class="action-button">${svg('upload')}${t.importSettings}</button></div></div>
-      <input type="file" id="importFile" accept=".json,application/json" hidden><p id="backupStatus" class="note" role="status" aria-live="polite"></p><button type="button" id="undoImport" class="text-button" hidden>${t.undoImport}</button>`)}
-    <p id="colorSaveStatus" class="note save-status" role="status" aria-live="polite">${t.autosave}</p><div class="reset-actions"><button type="button" id="restore" class="text-button">${t.restore}</button><a class="maker-credit" href="https://github.com/NasaatR/ChatGPT-Limit-Live" target="_blank" rel="noreferrer noopener">Made by Nasaat</a></div>
+      <input type="file" id="importFile" accept=".json,application/json" hidden>`)}
+    <p id="colorSaveStatus" class="note save-status" role="status" aria-live="polite">${t.autosave}</p><button type="button" id="retrySave" class="action-button" hidden>${t.tryAgain}</button><div class="reset-actions"><button type="button" id="restore" class="text-button">${t.restore}</button><a class="maker-credit" href="https://github.com/NasaatR/ChatGPT-Limit-Live" target="_blank" rel="noreferrer noopener">Made by Nasaat</a></div>
   </section>`;
 }
 function miniMetrics(cfg={}){
@@ -301,13 +354,24 @@ function previewOrbHTML(model,cfg,colors,size,mini=false,showTag=false){
   const font=Math.max(8,Math.min(size*cfg.numberScale,(size-stroke*2-4)/Math.max(2.15,model.percent.length*.64+.22)));
   return `<div class="preview-slot" data-tone="${tone}" style="--preview-ring:${ring}"><div class="preview-orb${mini?' preview-mini':''}" data-tone="${tone}" style="width:${size}px;height:${size}px;color:${colors.percent};background:${bg};--preview-ring:${ring};--preview-weight:${cfg.fontWeight};--preview-font:${font.toFixed(1)}px" aria-hidden="true"><svg viewBox="0 0 ${size} ${size}"><circle cx="${size/2}" cy="${size/2}" r="${size/2-stroke/2}" fill="none" stroke="${cfg.track?colors.track:'none'}" stroke-width="${stroke}"/><circle cx="${size/2}" cy="${size/2}" r="${size/2-stroke/2}" fill="none" stroke="${ring}" stroke-width="${stroke}" pathLength="100" stroke-dasharray="100" stroke-dashoffset="${model.offset}" stroke-linecap="${cfg.roundCaps&&model.progress<100?'round':'butt'}" transform="rotate(-90 ${size/2} ${size/2})" opacity="${model.stale?.4:1}" visibility="${model.progress?'visible':'hidden'}"/></svg><strong>${esc(model.percent)}</strong></div>${showTag&&model.tag?`<span class="preview-tag">${esc(model.tag)}</span>`:''}</div>`;
 }
-function previewHTML(state,cfg){
-  const m=orbModel(state||{},cfg),s=secondaryOrbModel(state||{},cfg),c=effectiveColors(cfg);
+function previewHTML(state,cfg,section='geometryGroup',draft=false){
+  const m=orbModel(state||{},cfg),s=secondaryOrbModel(state||{},cfg),c=paintColors(cfg);
+  const title=draft?t.draft:t.preview;
+  if(section==='tooltipGroup'){
+    if(!cfg.tooltip)return `<div><strong>${t.previewOff}</strong></div>`;
+    // Fit to the popup without changing the saved dimensions or measuring the host page.
+    const width=Math.min(cfg.tooltipWidth,420),font=Math.min(24,cfg.tooltipFontSize);
+    const unit=cfg.tooltipDelay+' '+t.milliseconds;
+    return `<div class="preview-tip-wrap"><small>${title} · ${cfg.tooltipWidth} px · ${unit}</small><div class="preview-tooltip" style="background:${c.tooltip};color:${c.tooltipText};border-color:${c.tooltipBorder};width:${width}px;font-size:${font}px"><span>${esc(m.label)}</span><b>${esc(m.percent)}</b></div></div>`;
+  }
   const showMini=!!s,showTags=showMini&&cfg.showPeriodTags!==false;
-  const primaryHtml=previewOrbHTML(m,cfg,c,46,false,showTags);
-  const miniHtml=showMini?previewOrbHTML(s,{...cfg,...miniMetrics(cfg)},c,36,true,showTags):'';
+  const stacked=showMini&&cfg.widgetLayout==='column';
+  const size=Math.min(cfg.diameter,stacked?36:62);
+  const primaryHtml=previewOrbHTML(m,cfg,c,size,false,showTags);
+  const miniHtml=showMini?previewOrbHTML(s,{...cfg,...miniMetrics(cfg)},c,Math.max(20,Math.round(size*.76)),true,showTags):'';
   const caption=showMini?`${m.label} · ${s.label}`:m.label;
-  return `<div class="preview-cluster" data-layout="${cfg.widgetLayout||'row'}">${primaryHtml}${miniHtml}</div><div><strong>${t.preview}</strong><small>${esc(caption)} · ${cfg.diameter} px</small></div>`;
+  const dimensions=cfg.diameter+' px'+(size<cfg.diameter?' · '+t.previewFit:'');
+  return `<div class="preview-cluster" data-shadow="${cfg.shadow?'yes':'no'}" data-layout="${cfg.widgetLayout||'row'}">${primaryHtml}${miniHtml}</div><div><strong>${title}</strong><small>${esc(caption)} · ${dimensions}</small></div>`;
 }
 function sizeControl(){
   const d=C.NUMERIC_SPECS.diameter;
@@ -318,8 +382,15 @@ function colorEditor(){
   return `<section id="colorEditor" class="color-editor" role="region" aria-labelledby="colorEditorTitle" hidden><div class="color-editor-heading"><strong id="colorEditorTitle"></strong><button type="button" id="colorDone" class="done-button">${t.done}${svg('close')}</button></div><div id="colorPreview" class="color-preview"><code id="colorValue"></code><span id="colorRgbValue" class="color-rgb-readout"></span></div><div class="color-samples" role="group" aria-label="${t.presets}">${colorSamples.map((hex,i)=>`<button type="button" id="colorSample${i}" class="color-sample" aria-label="${hex}" style="--swatch:${hex}"></button>`).join('')}</div>${['R','G','B'].map((channel,i)=>`<div class="color-channel"><label for="color${channel}Number">${[t.red,t.green,t.blue][i]}</label><input type="range" id="color${channel}" min="0" max="255" step="1" aria-label="${esc([t.red,t.green,t.blue][i])}" title="${esc(t.channelResetHint)}"><input type="number" id="color${channel}Number" class="channel-number" min="0" max="255" step="1" inputmode="numeric" aria-label="${esc([t.red,t.green,t.blue][i])}"><output id="color${channel}Value" class="sr-only" for="color${channel}"></output></div>`).join('')}<p id="colorEditorStatus" class="note save-status" role="status" aria-live="polite">${t.autosave}</p><div class="color-editor-actions"><button type="button" id="colorDefault" class="text-button">${t.defaultColor}</button><button type="button" id="colorEyeDropper" class="text-button" hidden>${t.eyedropper}</button></div></section>`;
 }
 function effectiveColors(cfg){const dark=cfg.theme==='system'?(globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches??true):cfg.theme!=='light';return {...C.palette(cfg.theme,dark),...cfg.colorOverrides};}
+const LIGHT_ACCENTS={healthy:'#08774e',caution:'#905300',critical:'#b52232',boost:'#006985',ultra:'#6633b8',work:'#2057a2',personal:'#983b6c'};
+const DARK_ACCENTS={healthy:'#54d89b',caution:'#ffc46b',critical:'#ff8585',boost:'#56d9fa',ultra:'#c6a5ff',work:'#91baff',personal:'#f3a5cc'};
+const accentCSS=palette=>Object.entries(palette).map(([role,hex])=>'--accent-'+role+':'+hex).join(';');
 function paintColors(cfg){
-  return Object.fromEntries(Object.entries(effectiveColors(cfg)).map(([key,value])=>[key,C.gray(value)]));
+  const dark=cfg.theme==='system'?(globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches??true):cfg.theme!=='light';
+  const palette=dark?DARK_ACCENTS:LIGHT_ACCENTS;
+  const accents={ring:cfg.adaptiveColors?palette.healthy:null,warning:palette.caution,critical:palette.critical};
+  return Object.fromEntries(Object.entries(effectiveColors(cfg)).map(([key,value])=>
+    [key,Object.hasOwn(accents,key)?cfg.colorOverrides?.[key]??accents[key]??value:C.gray(value)]));
 }
 function animateValue(node){
   if(!node?.animate||globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
@@ -335,16 +406,65 @@ function speedLabel(speed){
   if(speed==='ultrafast')return 'Ultrafast';
   return '';
 }
+function effortName(key){return C.EFFORTS.includes(key)?key[0].toUpperCase()+key.slice(1):'';}
 function modelLabel(usage){
-  const {model,speed}=C.modelInfo(usage);
-  return [model,speedLabel(speed)].filter(Boolean).join(' · ');
+  const {model,speed,effort}=C.modelInfo(usage);
+  return [model,effortName(effort),speedLabel(speed)].filter(Boolean).join(' · ');
 }
-// Metadata is optional. Only name a selected model/speed when reported.
-function poolHTML(usage,compact=false){
+// Draw the indicator from a canonical rank only, never from untrusted labels.
+function effortBadges(usage,hud=false){
+  const {model,speed,effort}=C.modelInfo(usage);
+  if(model===C.INSTANT)return hud?'':`<span class="speed-chip">${t.noCost}</span>`;
+  const rank=C.EFFORTS.indexOf(effort)+1;
+  const dots=Array.from({length:5},(_,i)=>`<i${i<rank?' class="on"':''}></i>`).join('');
+  const rankLabel=effortName(effort)+' · '+rank+(ru?' из 5':' of 5');
+  const tier=rank?`<span class="effort-chip" data-effort="${effort}" aria-label="${rankLabel}" title="${rankLabel}"><span class="tier-dots" aria-hidden="true">${dots}</span>${effortName(effort)}</span>`:'';
+  const fast=speed==='fast';
+  const speedText=fast?t.fast+' · '+t.speed:speedLabel(speed);
+  const display=fast?(hud?'1.5x':(ru?'Скорость 1.5x':'1.5x speed')):speedText;
+  const boost=speed&&(!hud||fast)?`<span class="speed-chip" data-speed="${speed}" title="${speedText}" aria-label="${speedText}">${fast?svg('bolt'):''}${display}</span>`:'';
+  return tier+boost;
+}
+function tierRows(state,cfg={},now=Date.now()){
+  if(!state||cfg.showPacing===false)return [];
+  const forecast=C.tierForecast(state,now);
+  return forecast.map(row=>{
+    const measured=row.source==='measured';
+    const rate=measured?((row.rate<.01?(ru?'<0,01':'<0.01'):new Intl.NumberFormat(language,{maximumFractionDigits:2}).format(row.rate))+' '+t.perHour):'';
+    const w=state.usage.windows.find(w=>w.kind===row.kind);
+    const span=measured&&row.beforeRefresh?row.endsAt-now:(w?.resetAt||now)-now;
+    let eta='—',tone='unknown';
+    if(row.source==='empty'){eta=ru?'0 мин':'0 min';tone='critical';}
+    else if(measured){
+      const minutes=Math.ceil(span/60000);
+      const time=span<60000?'<1'+t.minutes:minutes<60?minutes+t.minutes:durationMs(minutes*60000);
+      if(row.beforeRefresh&&span<=0)eta=ru?'Проверить':'Recheck';
+      else eta=(row.beforeRefresh?'≈':'≥')+time;
+      tone=!row.beforeRefresh?'healthy':span<=1800000?'critical':'caution';
+    }
+    const detail=measured?label(w)+' · '+rate:row.source==='empty'?t.paceDepleted:t.reviewing;
+    return {...row,eta,tone,detail,rate};
+  });
+}
+function tierHTML(state,cfg){
+  const rows=tierRows(state,cfg);
+  if(!rows.length)return '';
+  const heading=ru?'На сколько хватит лимита':'Estimated runtime';
+  const hint=rows.some(r=>r.source==='unknown')?(ru?'Для оценки нужно от 5 минут расхода на каждом уровне.':'Allow 5 min of usage per level for an estimate.'):'';
+  const refresh=rows.some(r=>r.beforeRefresh===false)?(ru?'≥ хватит до обновления лимита.':'≥ lasts until refresh.'):'';
+  const note=[hint,refresh].filter(Boolean).join(' ');
+  return `<section class="tier-forecast" aria-label="${heading}"><span class="tier-heading">${heading}</span><div class="tier-list">${rows.map(r=>
+    `<div class="tier-estimate" data-level="${r.effort}" data-tone="${r.tone}" ${r.active?'aria-current="true"':''} title="${esc(r.detail)}"><span>${effortName(r.effort)}</span><b>${esc(r.eta)}</b>${r.rate?`<small>${shortTag({kind:r.kind})} · ${esc(r.rate)}</small>`:''}</div>`
+  ).join('')}</div>${note?`<small class="tier-note">${esc(note)}</small>`:''}</section>`;
+}
+function poolHTML(usage,compact=false,state=null,cfg={}){
   if(!usage)return '';
-  const {model,speed}=C.modelInfo(usage);
-  const modelRow=model===C.INSTANT?`<div class="model-row"><strong>Instant</strong><span class="speed-chip">${t.noCost}</span></div>`:model||speed?`<div class="model-row">${model?`<strong>${model}</strong>`:''}${speed?`<span class="speed-chip">${speed==='fast'?svg('bolt'):''}${speedLabel(speed)}${speed==='fast'?' · '+t.speed:''}</span>`:''}</div>`:'';
-  return `<div class="pool-context${compact?' compact-context':''}">${modelRow}<span>${model===C.INSTANT?(ru?'Лимиты Work / Codex / Excel показаны отдельно.':'Work / Codex / Excel limits are shown separately.'):t.note}</span></div>`;
+  const stale=state&&C.badge(state,Date.now()).stale;
+  const {model}=C.modelInfo(usage);
+  const chips=stale?'':effortBadges(usage);
+  const modelRow=!stale&&(model||chips)?`<div class="model-row">${model?`<strong>${model}</strong>`:''}${chips}</div>`:'';
+  const hint=model===C.INSTANT?(ru?'Лимиты Work / Codex / Excel показаны отдельно.':'Work / Codex / Excel limits are shown separately.'):t.note;
+  return `<div class="pool-context${compact?' compact-context':''}">${modelRow}${tierHTML(state,cfg)}<span class="pool-note">${hint}</span></div>`;
 }
 function formatStatusSummary(state={},cfg={}){
   const usage=state?.usage;if(!usage?.windows?.length)return '';
@@ -363,7 +483,8 @@ function formatStatusSummary(state={},cfg={}){
       rows.push(`${credit.title}${credit.count>1?' ×'+credit.count:''} · ${deadline}`);
     }
   }
-  return [head,modelLabel(usage),t.note,...rows,adviceText(state,cfg)].filter(Boolean).join('\n');
+  const tiers=tierRows(state,cfg).filter(r=>r.source!=='unknown').map(r=>effortName(r.effort)+' · '+r.eta+' · '+r.detail);
+  return [head,info.stale?'':modelLabel(usage),t.note,...rows,...tiers,adviceText(state,cfg)].filter(Boolean).join('\n');
 }
 function orbModel(state={},cfg={}){return windowModel(C.selectWindows(state).primary,state,cfg);}
 function secondaryOrbModel(state={},cfg={}){
@@ -427,7 +548,7 @@ function resetsHTML(resets,stale=false,state=null,cfg={}){
 }
 function tooltipHTML(state={},cfg={}){
   const usage=state.usage,info=C.badge(state,Date.now(),cfg),adaptive=cfg?.adaptiveColors!==false,decimals=cfg?.decimals??1,showPace=cfg?.showPacing!==false;
-  return `<div class="tip-heading"><strong>${C.POOL}</strong><span>${esc(usage?.plan||'')}</span></div>${poolHTML(usage,true)}${usage?usage.windows.map(w=>{
+  return `<div class="tip-heading"><strong>${C.POOL}</strong><span>${esc(usage?.plan||'')}</span></div>${poolHTML(usage,true,state,cfg)}${usage?usage.windows.map(w=>{
     const m=windowMetric(w,cfg),rawTone=C.limitTone(w.remaining,cfg),tone=adaptive?rawTone:'normal',chip=shortTag(w),pace=showPace?projected(w,state):null;
     const markLeft=pace?(m.usedMode?Math.round((100-pace.timeRemainingPercent)*10)/10:pace.timeRemainingPercent):0;
     const mark=Number.isFinite(markLeft)&&pace?`<div class="pace-mark" style="left:${markLeft}%" aria-hidden="true"></div>`:'';
@@ -441,7 +562,7 @@ const styles=`
 @media(prefers-color-scheme:dark){:host([data-theme=system]),:root[data-theme=system]{--bg:#141414;--panel:#1c1c1c;--soft:#262626;--soft-hover:#303030;--text:#f2f2f2;--muted:#aeaeae;--line:#2c2c2c;--line-strong:#3d3d3d;--border-control:#787878;--track:#303030;--fill:#f2f2f2;--live:#d4d4d4;--live-bg:rgba(212,212,212,.14);--warning:#c6c6c6;--warning-bg:rgba(198,198,198,.12);--danger:#ffffff;--danger-bg:rgba(255,255,255,.12);--rim:rgba(255,255,255,.11);--tag-bg:#1c1c1c;--tag-text:#b8b8b8;--tag-border:rgba(255,255,255,.14);--shadow-sm:0 1px 3px rgba(0,0,0,.35);--shadow-md:0 12px 32px rgba(0,0,0,.52);--nav-shadow:0 4px 12px -4px rgba(0,0,0,.42);color-scheme:dark}}
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}button,input,select,textarea{font:inherit;color:inherit}button,a,select,input,textarea{-webkit-tap-highlight-color:transparent}button{border:0;background:none;cursor:pointer;transition:background-color .14s ease,border-color .14s ease,color .14s ease,box-shadow .16s ease,transform .14s var(--ease-out)}button:disabled{cursor:default;opacity:.42}button:hover:not(:disabled){background:var(--soft)}button:active:not(:disabled){transform:scale(.975)}a{color:inherit;text-decoration:none;transition:background-color .14s ease,border-color .14s ease,color .14s ease,box-shadow .16s ease,transform .14s var(--ease-out)}a:hover{text-decoration:underline;text-underline-offset:3px}button:focus-visible,select:focus-visible,summary:focus-visible,[tabindex]:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--fill);outline-offset:2px}.color-control .hex:focus-visible,.number-control input:focus-visible,.channel-number:focus-visible,.json-box:focus-visible{box-shadow:0 0 0 3px var(--focus-ring)}svg{vertical-align:middle;flex-shrink:0}::selection{color:var(--bg);background:var(--fill)}[aria-invalid=true]{border-color:var(--danger)!important;box-shadow:0 0 0 2px var(--danger-bg)}
 .popup-body{width:400px;max-width:100vw;min-width:280px;max-height:min(600px,100dvh);overflow:hidden;background:var(--bg)}#app{display:flex;flex-direction:column;max-height:min(600px,100dvh);min-height:0}.popup-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 16px 8px;flex:none}.brand{display:flex;align-items:center;gap:10px;min-width:0}.brand-mark{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:var(--panel);border:1px solid var(--line);color:var(--text);box-shadow:var(--shadow-sm);transition:border-color .16s ease,box-shadow .16s ease}.brand-copy{display:flex;flex-direction:column;gap:1px;min-width:0}.brand-title,.brand-copy>strong{margin:0;font-size:15px;font-weight:650;letter-spacing:-.025em;line-height:1.25}.brand-copy small{font-size:11px;color:var(--muted);letter-spacing:.005em}.plan{font-size:11px;font-weight:550;line-height:1.35;padding:3px 9px;background:var(--panel);border:1px solid var(--line);border-radius:999px;max-width:124px;overflow-wrap:anywhere;text-transform:capitalize;color:var(--muted)}
-.popup-tabs{display:flex;gap:3px;padding:3px;background:var(--panel);border:1px solid var(--line);border-radius:10px;margin:0 16px 8px;flex:none}.popup-tabs button{display:flex;align-items:center;justify-content:center;gap:6px;flex:1;min-height:31px;border-radius:7px;color:var(--muted);font-size:13px;font-weight:550;border:1px solid transparent}.popup-tabs button:hover:not(:disabled){color:var(--text);background:color-mix(in srgb,var(--soft) 68%,transparent)}.popup-tabs button[aria-selected=true]{background:var(--soft);border-color:var(--line-strong);color:var(--text);box-shadow:var(--shadow-sm)}.popup-tabs button[aria-selected=true]:hover:not(:disabled){background:var(--soft-hover)}.popup-tabs svg{width:15px;height:15px;transition:transform .24s var(--ease-out)}.popup-tabs button:hover:not(:disabled) svg{transform:rotate(28deg)}.popup-tabs button[aria-selected=true] svg{transform:rotate(45deg)}.popup-view{flex:1 1 auto;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:0 16px 10px;min-height:0;scroll-padding-top:52px;scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}.popup-view:not([hidden]),.settings-group:not([hidden]){animation:panelIn .16s var(--ease-out)}.popup-error{margin:0 16px 10px;padding:8px 11px;border-radius:9px;background:var(--warning-bg);border:1px solid color-mix(in srgb,var(--warning) 32%,transparent);color:var(--warning);font-size:12px;font-weight:500;line-height:1.4;overflow-wrap:anywhere;flex:none}.popup-error:not(:empty){animation:panelIn .16s var(--ease-out)}.popup-error:empty{display:none;margin:0;padding:0}
+.popup-tabs{display:flex;gap:3px;padding:3px;background:var(--panel);border:1px solid var(--line);border-radius:10px;margin:0 16px 8px;flex:none}.popup-tabs button{display:flex;align-items:center;justify-content:center;gap:6px;flex:1;min-height:31px;border-radius:7px;color:var(--muted);font-size:13px;font-weight:550;border:1px solid transparent}.popup-tabs button:hover:not(:disabled){color:var(--text);background:color-mix(in srgb,var(--soft) 68%,transparent)}.popup-tabs button[aria-selected=true]{background:var(--soft);border-color:var(--line-strong);color:var(--text);box-shadow:var(--shadow-sm)}.popup-tabs button[aria-selected=true]:hover:not(:disabled){background:var(--soft-hover)}.popup-tabs svg{width:15px;height:15px;transition:transform .24s var(--ease-out)}.popup-tabs button:hover:not(:disabled) svg{transform:rotate(28deg)}.popup-tabs button[aria-selected=true] svg{transform:rotate(45deg)}.popup-view{position:relative;flex:1 1 auto;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:0 16px 10px;min-height:0;scroll-padding-top:52px;scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}.popup-view:not([hidden]),.settings-group:not([hidden]){animation:panelIn .16s var(--ease-out)}.popup-error{margin:0 16px 10px;padding:8px 11px;border-radius:9px;background:var(--warning-bg);border:1px solid color-mix(in srgb,var(--warning) 32%,transparent);color:var(--warning);font-size:12px;font-weight:500;line-height:1.4;overflow-wrap:anywhere;flex:none}.popup-error:not(:empty){animation:panelIn .16s var(--ease-out)}.popup-error:empty{display:none;margin:0;padding:0}
 .quota-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:stretch}.quota-grid>.quota,.quota-grid>.quota+.quota{margin-top:0;display:flex;flex-direction:column;justify-content:space-between;padding:9px 11px}.quota-grid>.quota .quota-value{justify-content:flex-start;margin-top:4px;gap:5px}.quota-grid>.quota .quota-value strong{font-size:25px;letter-spacing:-.04em}.quota-grid>.quota .track{height:5px;margin-top:7px}.quota-grid>.quota .reset{margin-top:6px;font-size:11px;flex-wrap:wrap;gap:2px 6px}.quota-grid>.quota .reset strong{white-space:nowrap}.quota-grid>.quota .reset-date{font-size:10px;text-align:left;margin-top:1px}.quota{padding:11px 13px;background:var(--panel);border:1px solid var(--line);border-radius:12px;transition:border-color .16s ease,box-shadow .16s ease}.quota:hover{border-color:var(--line-strong);box-shadow:var(--shadow-sm)}.quota[data-tone=warning]{border-color:color-mix(in srgb,var(--warning) 38%,var(--line));background:color-mix(in srgb,var(--warning) 7%,var(--panel))}.quota[data-tone=warning]:hover{border-color:color-mix(in srgb,var(--warning) 60%,var(--line))}.quota[data-tone=danger]{border-color:color-mix(in srgb,var(--danger) 42%,var(--line));background:color-mix(in srgb,var(--danger) 8%,var(--panel))}.quota[data-tone=danger]:hover{border-color:color-mix(in srgb,var(--danger) 64%,var(--line))}.quota+.quota{margin-top:8px}.quota-line{display:flex;align-items:center;justify-content:space-between;gap:8px}.quota-name{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;letter-spacing:-.01em;overflow-wrap:anywhere;min-width:0}.quota-chip,.tip-chip{display:inline-flex;align-items:center;justify-content:center;padding:1px 6px;border-radius:999px;font-size:10px;font-weight:650;letter-spacing:.02em;line-height:1.35;background:var(--soft);border:1px solid var(--line);color:var(--muted);white-space:nowrap;flex-shrink:0}.quota[data-tone=warning] .quota-chip{color:var(--warning);border-color:color-mix(in srgb,var(--warning) 35%,var(--line));background:var(--warning-bg)}.quota[data-tone=danger] .quota-chip{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 38%,var(--line));background:var(--danger-bg)}.quota-value{display:flex;align-items:baseline;justify-content:flex-end;gap:6px;flex-wrap:wrap}.quota-value strong{font-size:32px;letter-spacing:-.045em;line-height:1.05;font-weight:680;font-variant-numeric:tabular-nums}.quota-value small{font-size:12px;color:var(--muted)}.track{position:relative;height:6px;margin-top:11px;border-radius:999px;background:var(--track);overflow:hidden}.fill{height:100%;border-radius:inherit;background:var(--fill);transition:width .28s var(--ease-out),background-color .2s ease}.fill.warning{background:var(--warning)}.fill.danger{background:var(--danger)}.pace-mark{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--bg);opacity:.78;pointer-events:none}.pace-line,.tip-pace{margin-top:3px;font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums}.pace-line[data-pace=fast],.tip-pace[data-pace=fast]{color:var(--warning);font-weight:550}.pace-line[data-pace=ahead],.tip-pace[data-pace=ahead]{color:var(--live)}.reset{display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin-top:10px;font-size:12px;color:var(--muted)}.reset strong{color:var(--text);font-weight:550;font-variant-numeric:tabular-nums;text-align:right}.reset-date{font-size:11px;color:var(--muted);text-align:right;margin-top:2px;overflow-wrap:anywhere}.quota.secondary{padding:11px 13px}.secondary .quota-value strong{font-size:24px}.secondary .track{height:5px;margin-top:8px}.secondary .reset{margin-top:8px}.additional{margin-top:9px}.additional:empty{display:none}.additional summary{font-size:12px;font-weight:500;min-height:30px;color:var(--muted);cursor:pointer;display:flex;align-items:center;gap:5px;border-radius:6px;padding:0 4px;transition:color .14s ease,background-color .14s ease,transform .12s var(--ease-out)}.additional summary:hover{color:var(--text);background:var(--panel)}.additional summary:active{transform:scale(.99)}.additional h2,.additional h4{font-size:12px;font-weight:600;margin:8px 0 5px;color:var(--muted)}.empty{display:flex;align-items:center;justify-content:center;gap:8px;min-height:92px;padding:18px 16px;border-radius:12px;background:var(--panel);border:1px dashed var(--line-strong);color:var(--muted);font-size:13px;text-align:center;margin:0;line-height:1.45}.empty[data-state=loading]:before,.empty[data-state=error]:before{content:'';width:7px;height:7px;border-radius:50%;flex-shrink:0}.empty[data-state=loading]:before{background:var(--fill);animation:limitPulse 1.2s ease-in-out 3}.empty[data-state=error]{border-style:solid;border-color:color-mix(in srgb,var(--warning) 32%,var(--line));background:var(--warning-bg);color:var(--warning)}.empty[data-state=error]:before{background:var(--warning)}
 @keyframes limitPulse{0%,100%{opacity:.25;transform:scale(.85)}50%{opacity:1;transform:scale(1.1)}}
 @keyframes panelIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
@@ -475,9 +596,6 @@ const styles=`
 .tip-credit{padding:6px 8px;border:1px solid var(--tip-border);border-radius:8px}
 .tip-credit .reset-expiry>.deadline{opacity:1}
 .tip-credits li+li{margin-top:5px;padding-top:0;border-top:0}
-/* Portable RGB settings survive a round trip. Their painted surfaces are neutral,
-   including custom colors and legacy alert values. Keep fixed-position host unfiltered. */
-.orb-cluster,.pill-cluster,.orb-tooltip,.preview-cluster{filter:grayscale(1)}
 .brand-mark{color:#fafafa;background:#171717;border-color:#494949;flex-shrink:0}
 .brand-mark svg{width:23px;height:23px;stroke-width:2}
 .brand-copy small,.plan{font-size:12px}
@@ -510,7 +628,7 @@ const styles=`
 :host{max-width:calc(var(--viewport-w,100vw) - 24px);width:max-content}
 :host([data-dual=yes]){--fit-primary:calc(var(--viewport-w,100vw) - 32px - var(--mini-diameter,38px));--fit-height:calc(var(--viewport-h,100dvh) - 54px)}
 :host([data-dual=yes][data-layout=column]){--fit-primary:calc(var(--viewport-w,100vw) - 24px);--fit-height:calc(var(--viewport-h,100dvh) - 84px - var(--mini-diameter,38px))}
-.orb-primary{--orb-size:max(24px,min(var(--diameter,50px),var(--fit-primary,calc(var(--viewport-w,100vw) - 24px)),var(--fit-height,calc(var(--viewport-h,100dvh) - 24px))))}
+.orb-primary{--orb-size:max(24px,min(var(--diameter,50px),var(--fit-primary,calc(var(--viewport-w,100vw) - 24px)),calc(var(--fit-height,calc(var(--viewport-h,100dvh) - 24px)) - var(--hud-reserve,0px))))}
 .orb-number{font-size:max(6px,min(calc(var(--orb-size) * min(.42,var(--number-scale,.34))),calc((var(--orb-size) * var(--text-space,.8) - 3px) / var(--orb-text-factor,2.5))))}
 .orb-mini{--text-space:var(--mini-text-space,.8)}
 .orb,.pill-shell{transition:transform .17s var(--ease-out),box-shadow .17s ease,filter .16s ease,background-color .18s ease}
@@ -528,7 +646,27 @@ const styles=`
 .copy-button[data-copied=yes] svg{animation:confirmIn .18s var(--ease-out)}
 .orb[data-zero=yes][data-tone=critical],.pill-shell[data-zero=yes][data-tone=critical]{animation:criticalGlow 1.4s ease-in-out 2}
 :host([data-dragging=yes]) .orb,:host([data-dragging=yes]) .pill-shell{transition:none;animation:none}
-.settings-nav{overflow:visible;flex-wrap:wrap;gap:3px}
+.settings-head{background:var(--bg);padding-bottom:5px}
+.settings-head .settings-nav{position:static;overflow:visible;flex-wrap:wrap;gap:3px}
+@media(min-height:501px){.settings-head{position:sticky;top:0;z-index:4;box-shadow:0 3px 4px -4px var(--rim)}}
+@media(max-height:500px){#prefsHolder{scroll-padding-top:6px}}
+.preferences .settings-title:not(.sr-only){margin:8px 0}
+.preferences .field-group{margin-top:11px;padding-top:10px}
+.preferences .field-group h3{letter-spacing:.01em;text-transform:none;font-weight:650;color:var(--text);font-size:13px}
+.preferences .check-row{padding-inline:4px;margin:0}
+.preferences .backup-actions,.preferences .backup-subactions{gap:6px}
+.preferences .backup-actions>*{min-width:0;overflow-wrap:anywhere}
+.preferences .transfer-feedback{display:flex;align-items:center;gap:6px}
+.preferences .transfer-feedback .note{flex:1}
+.preferences .transfer-feedback button{flex:none}
+.preferences #backupStatus:empty{margin:0}
+.preferences .preview-cluster{min-height:84px;gap:5px;align-items:center;justify-content:center}
+.preferences .preview-cluster[data-shadow=no] .preview-orb{box-shadow:inset 0 0 0 1px var(--rim)}
+.preferences .preview-tip-wrap{width:100%;align-items:center;min-height:70px;justify-content:center}
+.preferences .preview-tooltip{display:flex;align-items:center;justify-content:space-between;gap:4px;max-width:100%;border:1px solid;border-radius:8px;padding:5px 8px;line-height:1.3}
+.preferences .preview-tooltip b{font-variant-numeric:tabular-nums}
+.preferences .preview-orb strong{white-space:nowrap;letter-spacing:-.04em}
+.preferences #retrySave{width:100%}
 .settings-nav button{flex:1 0 auto;min-height:32px;font-size:12px;padding:5px 6px}
 .settings-nav button[aria-selected=true],.settings-nav button[aria-selected=true]:hover:not(:disabled){background:var(--fill);color:var(--bg);border-color:var(--fill);box-shadow:var(--shadow-sm)}
 .settings-nav button:focus-visible,.segments button:focus-visible,.popup-tabs button:focus-visible{outline-offset:0}
@@ -619,6 +757,94 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
   .profile[data-active=yes],.profile-reset[data-expiry=urgent] .deadline{outline:2px solid Highlight}
 }
 
+/* Quota, account and urgency are the only dashboard accents. */
+:root,:host{${accentCSS(LIGHT_ACCENTS)}}
+:root[data-theme=dark],:host([data-theme=dark]){${accentCSS(DARK_ACCENTS)}}
+@media(prefers-color-scheme:dark){:root[data-theme=system],:host([data-theme=system]){${accentCSS(DARK_ACCENTS)}}}
+.quota[data-tone],.quota[data-tone]:hover{border-color:var(--line);background:var(--panel)}
+.quota[data-adaptive=true] .fill,.profile-window[data-tone=normal] b{--signal:var(--accent-healthy)}
+.quota[data-tone=warning] .fill,.profile-window[data-tone=warning] b{--signal:var(--accent-caution)}
+.quota[data-tone=danger] .fill,.profile-window[data-tone=critical] b{--signal:var(--accent-critical)}
+.quota .fill{background:var(--signal,var(--fill))}
+.quota[data-adaptive=false] .fill{background:var(--fill)}
+.profile-window b{color:var(--signal,inherit)}
+:is(.pace-line,.tip-pace)[data-pace=ahead]{color:var(--accent-healthy)}
+:is(.pace-line,.tip-pace)[data-pace=fast]{color:var(--accent-caution)}
+:is(.pace-line,.tip-pace)[data-pace=depleted]{color:var(--accent-critical)}
+:is([data-tone=critical],[data-tone=danger]) .alert-mark{background:var(--accent-critical);color:var(--bg)}
+[data-tone=warning] .alert-mark{color:var(--accent-caution);border-color:currentColor}
+[data-profile=work]{--identity:var(--accent-work)}
+[data-profile=personal]{--identity:var(--accent-personal)}
+.plan[data-profile],.profile[data-profile] .profile-head strong{color:var(--identity,var(--text))}
+.plan[data-profile]{text-transform:capitalize;font-weight:600}
+.profile-grid{margin-bottom:8px;align-items:stretch}
+.profile{gap:4px;padding-block:8px}
+.profile-head small,.profile-checked{font-size:11px}
+.profile-reset{padding-top:4px}
+.profile-reset .deadline,.reset-expiry .deadline{width:fit-content;max-width:100%;border-radius:5px;line-height:1.45;overflow-wrap:anywhere;flex-wrap:wrap}
+[data-expiry=normal] .deadline{color:var(--accent-healthy)}
+[data-expiry=soon] .deadline,[data-expiry=urgent] .deadline,[data-expiry=expired] .deadline{--deadline:var(--accent-caution);padding:2px 6px}
+[data-expiry=urgent] .deadline,[data-expiry=expired] .deadline{--deadline:var(--accent-critical)}
+:is(.profile-reset,li):is([data-expiry=soon],[data-expiry=urgent],[data-expiry=expired]) .deadline,
+.tip-credit .reset-expiry[data-tone] .deadline{background:color-mix(in srgb,var(--deadline,var(--accent-healthy)) 11%,transparent);color:var(--deadline,var(--accent-healthy));box-shadow:none}
+.tip-credit .reset-expiry[data-tone=unknown] .deadline{color:inherit;background:none}
+.tip-credit .reset-expiry[data-tone] .use-by{color:inherit}
+.reset-advice{font-size:12px;color:var(--muted);font-weight:400}
+.redeem-time,.profile-reset .redeem-time{display:block;color:var(--accent-caution);font-weight:600;font-size:12px;margin:3px 0;line-height:1.35}
+.redeem-time[data-due=true],.profile-reset .redeem-time[data-due=true]{color:var(--accent-critical)}
+.quota-grid>.quota,.quota-grid>.quota+.quota{padding:8px 10px}
+.quota-grid>.quota .quota-value{margin-top:3px}
+.quota-grid>.quota .reset-date{font-size:11px;line-height:1.3}
+.pace-line{font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+.pace-line .burn-rate{font-size:11px}
+.model-row{gap:4px 6px}
+.model-row strong{margin-right:auto;overflow-wrap:anywhere}
+.effort-chip,.speed-chip{display:inline-flex;align-items:center;justify-content:center;gap:4px;font-size:12px;line-height:1.4;font-weight:600;border:0;border-radius:6px;padding:3px 6px;max-width:100%;overflow-wrap:anywhere;background:var(--soft);color:var(--text)}
+.speed-chip[data-speed=fast]{color:var(--accent-boost);background:color-mix(in srgb,var(--accent-boost) 12%,var(--panel))}
+.effort-chip[data-effort=ultra]{color:var(--accent-ultra);background:color-mix(in srgb,var(--accent-ultra) 13%,var(--panel))}
+.tier-dots{display:flex;gap:2px;flex-shrink:0}
+.tier-dots i{width:4px;height:4px;border-radius:50%;background:currentColor;opacity:.24}
+.tier-dots i.on{opacity:1}
+.tier-forecast{margin:2px 0 0;font-size:12px;overflow-wrap:anywhere}
+.tier-heading{font-weight:550;color:var(--muted)}
+.tier-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:4px 0}
+.tier-estimate{border-radius:7px;line-height:1.4;padding:4px 6px;background:var(--panel);border:1px solid var(--line);font-size:11px;min-width:0;font-variant-numeric:tabular-nums}
+.tier-estimate[aria-current=true]{border-color:var(--border-control);color:var(--text);background:var(--soft)}
+.tier-estimate>span{display:block;font-weight:600}
+.tier-estimate b{display:block;font-size:13px;font-weight:600}
+.tier-estimate small,.tier-note,.pool-note{display:block;color:var(--muted);font-size:11px;line-height:1.4}
+.tier-estimate[data-tone=healthy] b{color:var(--accent-healthy)}
+.tier-estimate[data-tone=caution] b{color:var(--accent-caution)}
+.tier-estimate[data-tone=critical] b{color:var(--accent-critical)}
+.orb-tooltip{container-type:inline-size}
+@container(max-width:235px){.tier-list{grid-template-columns:1fr}.tier-estimate{display:flex;align-items:baseline;gap:3px 6px;flex-wrap:wrap}.tier-estimate b{margin-left:auto}}
+.orb-tooltip .tier-forecast,.orb-tooltip .pool-note,.orb-tooltip .reset-advice{color:inherit}
+.orb-tooltip .tier-forecast{font-size:max(12px,.9em)}
+.orb-tooltip .tier-estimate{font-size:max(11px,.85em);color:var(--text)}
+.orb-tooltip .tier-note,.orb-tooltip .tier-heading{color:inherit}
+.tip-window[data-tone] .tip-line strong{color:inherit}
+.tip-window[data-tone] .tip-chip,.preview-slot[data-tone] .preview-tag{color:var(--tag-text);background:var(--tag-bg);border-color:var(--tag-border)}
+.orb-tooltip .tip-window[data-tone] .tip-chip{color:var(--tag-text);background:var(--tag-bg);border-color:var(--tag-border)}
+.appearance-preview .preview-orb[data-tone]{box-shadow:0 2px 6px rgba(0,0,0,.2)}
+.appearance-preview .preview-slot[data-tone] .preview-tag{color:var(--tag-text);border-color:var(--tag-border)}
+:host([data-layout]) .orb[data-tone],:host([data-layout]) .pill-shell[data-tone]{box-shadow:inset 0 0 0 1px var(--rim)}
+:host([data-layout]) .orb[data-tone][data-shadow=yes],:host([data-layout]) .pill-shell[data-tone][data-shadow=yes]{box-shadow:inset 0 0 0 1px var(--rim),0 6px 18px rgba(0,0,0,.32)}
+:host([data-layout]) .orb[data-zero=yes],:host([data-layout]) .pill-shell[data-zero=yes]{animation:none}
+.hud-context{margin:5px auto 0;display:flex;align-items:center;justify-content:center;gap:3px;flex-wrap:wrap;max-width:calc(var(--viewport-w,100vw) - 24px);pointer-events:none}
+.hud-context .effort-chip,.hud-context .speed-chip{font-size:11px;padding:2px 5px;gap:3px;line-height:1.4;border-radius:7px;box-shadow:0 1px 5px rgba(0,0,0,.22)}
+.hud-context .tier-dots i{width:3px;height:3px}
+:host([data-layout=column]) .hud-context{max-width:75px}
+:host([data-layout=column]) .hud-context .tier-dots{gap:1px}
+:host([data-layout]) .pill-cluster{justify-content:center}
+:host([data-layout=column]) .pill-cluster{align-items:center}
+:host([data-context=yes]){--hud-reserve:28px}
+:host([data-layout=column][data-context=yes]){--hud-reserve:52px}
+@media(max-height:150px){.hud-context .tier-dots{display:none}.hud-context{margin-top:1px}}
+@media(forced-colors:active){
+  .tier-estimate[aria-current=true],.speed-chip,.effort-chip{outline:1px solid Highlight}
+  .tier-dots i.on,.fill,.tip-bar-fill{forced-color-adjust:none;background:Highlight}
+}
+
 `;
 function setRail(range,key,val,cfg){
   const spec=C.NUMERIC_SPECS[key];
@@ -680,7 +906,7 @@ function setControls(root,cfg,getEl){
     }
   }
   for(const key of toggles){const node=byId(key);if(node&&node.checked!==cfg[key])node.checked=cfg[key];}
-  const colors=effectiveColors(cfg),overrideCount=Object.keys(cfg.colorOverrides||{}).length;
+  const colors=effectiveColors(cfg),painted=paintColors(cfg),overrideCount=Object.keys(cfg.colorOverrides||{}).length;
   for(const key of C.COLOR_KEYS){
     const picker=byId('color_'+key),hex=byId('hex_'+key),resetBtn=byId('resetColor_'+key),lbl=byId('colorLabel_'+key);
     if(lbl&&(key==='warning'||key==='critical')){
@@ -690,7 +916,10 @@ function setControls(root,cfg,getEl){
       hex?.setAttribute?.('aria-label',text+' HEX / RGB');
       resetBtn?.setAttribute?.('aria-label',t.resetParam+' · '+text);
     }
-    if(picker&&picker.style.getPropertyValue?.('--swatch')!==C.gray(colors[key]))picker.style.setProperty('--swatch',C.gray(colors[key]));
+    if(picker&&picker.style.getPropertyValue?.('--swatch')!==painted[key]){
+      picker.style.setProperty('--swatch',painted[key]);
+      picker.title=t.preview+' · '+painted[key].toUpperCase();
+    }
     if(hex&&root.activeElement!==hex){if(hex.value!==colors[key])hex.value=colors[key];hex.setAttribute?.('aria-invalid','false');}
     if(resetBtn){const has=!!cfg.colorOverrides?.[key];resetBtn.disabled=!has;resetBtn.setAttribute?.('aria-disabled',String(!has));}
   }
@@ -707,5 +936,5 @@ function setControls(root,cfg,getEl){
     }
   }
 }
-globalThis.LimitLiveUI={projected,adviceText,tickClocks,profilesHTML,liveClock,settingsSections,previewHTML,orbModel,secondaryOrbModel,miniMetrics,ringToneColor,shortTag,sizeControl,colorSamples,colorLabel,poolHTML,modelLabel,formatStatusSummary,effectiveColors,paintColors,animateValue,setRail,displayNumber,resetsHTML,tooltipHTML,numericControls,toggles,radioGroups,t,get ru(){return ru},get language(){return language},setLanguage,usageURL,esc,svg,percent,label,countdown,dateTime,shortTime,meters,controls,styles,setControls};
+globalThis.LimitLiveUI={effortBadges,tierRows,tierHTML,redemptionWindow,projected,adviceText,tickClocks,profilesHTML,liveClock,settingsSections,previewHTML,orbModel,secondaryOrbModel,miniMetrics,ringToneColor,shortTag,sizeControl,colorSamples,colorLabel,poolHTML,modelLabel,formatStatusSummary,effectiveColors,paintColors,animateValue,setRail,displayNumber,resetsHTML,tooltipHTML,numericControls,toggles,radioGroups,t,get ru(){return ru},get language(){return language},setLanguage,usageURL,esc,svg,percent,label,countdown,dateTime,shortTime,meters,controls,styles,setControls};
 })();

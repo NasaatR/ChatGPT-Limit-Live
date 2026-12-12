@@ -43,7 +43,11 @@ function unpackProfiles(rows,now){
   }
   return profiles;
 }
-function remember(data,key,state){
+function tabContext(usage,source){
+  const {model,speed,effort,...quota}=usage;
+  return {...quota,...C.modelInfo(source)};
+}
+function remember(data,key,state,foreground=false){
   const now=Date.now();
   if(!data.remember||!validKey(key)||state.status!=='current'||!state.usage||
       !state.updatedAt||state.updatedAt>now+2000||now-state.updatedAt>=PROFILE_TTL)return;
@@ -51,7 +55,12 @@ function remember(data,key,state){
   const row={...state,usage:{...state.usage,additional:[]}};
   const found=data.profiles.find(p=>p.key===key);
   if(found){
+    // A selector change updates the active context without inventing a
+    // newer quota reading. Hidden tabs cannot replace the focused choice.
     if(row.updatedAt>found.state.updatedAt)found.state=row;
+    else if(foreground&&row.updatedAt===found.state.updatedAt){
+      found.state.usage=tabContext(found.state.usage,row.usage);
+    }
     return;
   }
   if(data.profiles.length>=MAX_PROFILES){
@@ -75,8 +84,10 @@ function overview(data,activeTabId){
         if(!state.updatedAt||Date.now()-state.updatedAt>=PROFILE_TTL)rows.length=0;
         else rows.unshift({key:tab.profileKey,state});
       }else if(state.status==='current'&&rows[index].state.updatedAt>state.updatedAt){
-        // A second tab already reported a newer reading for this same account.
-        state={...rows[index].state,usage:{...rows[index].state.usage,additional:state.usage.additional}};
+        // Quota is shared across tabs. The selected model, effort and speed
+        // belong to this particular composer, even on an older reading.
+        const latest=tabContext(rows[index].state.usage,state.usage);
+        state={...rows[index].state,usage:{...latest,additional:state.usage.additional}};
       }
     }
     const counts=new Map();
@@ -147,7 +158,8 @@ async function paint(state={},tabId){
   const metricWord=usedMode?(ru?'использовано':'used'):(ru?'осталось':'remaining');
   const context=C.modelInfo(state.usage);
   const speeds={fast:'Fast 1.5x',standard:ru?'Стандартная':'Standard',ultrafast:'Ultrafast'};
-  const model=[context.model,speeds[context.speed]].filter(Boolean).join(' · ');
+  const effort=context.effort&&context.effort[0].toUpperCase()+context.effort.slice(1);
+  const model=[context.model,speeds[context.speed],effort].filter(Boolean).join(' · ');
   const pool=ru?'Общий лимит':'Shared allowance';
   const excluded=ru?'Chat / Instant · расход общего лимита 0':'Chat / Instant · 0 shared usage';
   const title=w?[
@@ -213,7 +225,7 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
       const delayed=profileKey&&old?.profileKey===profileKey&&state.status==='current'&&
         old.state.status==='current'&&old.state.updatedAt>state.updatedAt;
       if(!delayed)data.tabs[id]={state,profileKey,seenAt:Date.now()};
-      if(!delayed)remember(data,profileKey,state);
+      if(!delayed)remember(data,profileKey,state,message.foreground===true);
       if(message.foreground===true||data.selected===null)data.selected=id;
       const entries=Object.entries(data.tabs);
       if(entries.length>32)data.tabs=Object.fromEntries(entries.sort((a,b)=>

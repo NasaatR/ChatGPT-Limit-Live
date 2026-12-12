@@ -1,8 +1,8 @@
 {
   "name": "chatgpt-limit-live",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
-  "description": "Track shared Work, Codex and Excel limits, compare profiles and see burn rates and full reset deadlines in ChatGPT.",
+  "description": "Track ChatGPT quotas and effort, compare Personal and Work profiles, and plan saved resets with local estimates.",
   "license": "MIT",
   "engines": {
     "node": ">=20"
@@ -10,6 +10,6 @@
   "scripts": {
     "test": "node --test tests/*.test.cjs",
     "check": "node --check extension/core.js && node --check extension/content.js && node --check extension/bridge.js && node --check extension/popup.js && node --check extension/ui.js && node --check extension/layout.js && node --check extension/background.js && node --check extension/tooltip.js && node --check extension/color-editor.js && node --check extension/pill.js",
-    "test:browser": "node tests/browser-smoke.cjs"
+    "test:browser": "node tests/browser-smoke.cjs && node tests/browser-ultra.cjs"
   }
 }

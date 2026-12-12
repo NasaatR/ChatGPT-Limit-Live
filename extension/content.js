@@ -9,10 +9,98 @@ const styleCache={},attrCache=new WeakMap();
 function css(key,value){if(styleCache[key]===value)return;styleCache[key]=value;host.style.setProperty(key,value);}
 let lastPublished=null,cachedPublicState,cachedUsage,cachedStatus,cachedAt,cachedInterval,lastLayoutKey='',lastAuthKey=null,lastAuthHash='';
 let nativeResetRevision=0,checkedResetRevision=0;
+// The usage endpoint does not always describe the open composer. Read only
+// selected, visible native controls. No editor, message, menu or response
+// text is a source. Only canonical values leave these functions.
+const controlSelector=[
+  ...['model-switcher-dropdown-button','model-selector-button','model-selector',
+    'composer-model-selector','composer-model-button','reasoning-effort-button',
+    'reasoning-effort-selector','effort-selector','composer-effort-button','effort-slider',
+    'reasoning-effort-slider','composer-effort-slider','thinking-effort-slider',
+    'composer-effort-selector','thinking-effort-button','composer-speed-button',
+    'composer-speed-badge','model-speed-button','speed-selector','speed-badge']
+    .map(id=>'[data-testid="'+id+'"]'),
+  ':is(#composer-background,[data-testid="composer"],form:has(#prompt-textarea)) '+
+    ':is(button,input[type="range"],[role="button"],[role="slider"],[aria-checked="true"],[aria-selected="true"])'+
+    ':is([data-model-slug],[data-effort],[data-effort-level],[data-reasoning-effort],[data-effort-dots],'+
+    '[data-speed-multiplier],[aria-label*="effort" i],[aria-label*="усил"],[aria-label*="speed" i],'+
+    '[aria-label*="reasoning" i],[aria-label*="thinking" i],[aria-label*="мышления"],'+
+    '[aria-label*="скорост"],[data-testid^="effort-dot-"][aria-checked="true"])'
+].join(',');
+const excludedArea='[hidden],[inert],[aria-hidden="true"],[contenteditable]:not([contenteditable="false"]),'+
+  '[data-message-author-role],[data-testid^="conversation-turn"],[role="menu"],[role="listbox"],'+
+  '[aria-pressed="false"],[aria-checked="false"],[aria-selected="false"]';
+const seenControls=new WeakMap();
+let nativeContext={},nativeOwner='',selectionChangedAt=0,lastHudHTML;
+function controlContext(node){
+  if(node.closest(excludedArea)||node.querySelector('input,textarea,[contenteditable],[role="menu"],[role="listbox"],[data-message-author-role]')||
+     !node.getClientRects().length)return {};
+  const style=getComputedStyle(node);
+  if(style.visibility!=='visible'||style.opacity==='0')return {};
+  const attr=name=>node.getAttribute(name);
+  const fields={model:attr('data-model-slug')??attr('data-model'),
+    effort:attr('data-reasoning-effort')??attr('data-effort-level')??attr('data-effort')??attr('data-effort-dots'),
+    speed:attr('data-speed-multiplier')??attr('data-speed')};
+  if(/effort|reasoning|thinking|усил|мышления/i.test([attr('data-testid'),attr('aria-label')].join(' '))){
+    const rank=attr('aria-valuenow')??(node.matches('input[type="range"]')?node.value:null);
+    const min=attr('aria-valuemin')??attr('min'),max=attr('aria-valuemax')??attr('max');
+    const offset=min==='0'?1:0;
+    fields.effort??=C.effortLevel(attr('aria-valuetext'))||attr('data-testid')?.match(/^effort-(dot-[1-5])$/)?.[1];
+    if(rank!=null&&/^\d$/.test(rank)&&(!max||Number(max)+offset===5))fields.effort??=Number(rank)+offset;
+  }
+  for(const label of [attr('aria-valuetext'),node.innerText,attr('aria-label'),attr('title')]){
+    if(!label||label.length>160)continue;
+    const text=label.trim().replace(/\s+/g,' ');
+    const model=text.match(/(?:^|[^\p{L}\d])(GPT[-_ ]?6(?:[._]\d+)?[-_ ](?:Astra|Sol)|Instant)(?![\p{L}\d])/iu);
+    if(model)fields.model??=model[1];
+    if(/(?:^|[^\d.,])1[.,]5\s*[x×х](?![\p{L}\d])/iu.test(text))fields.speed??='fast';
+    else if(/^(?:Standard(?: speed)?|Обычная(?: скорость)?|Стандартная(?: скорость)?)$/i.test(text))fields.speed??='standard';
+    if(fields.effort!=null||/(?:extra|very)[\s_-]+high/i.test(text))continue;
+    const dots=text.match(/^(●+)(○*)$/u);
+    const rank=text.match(/(?:^|\s)([1-5])\s*(?:\/|of|из)\s*5$/i);
+    const exact=C.effortLevel(rank?.[1]??text);
+    if(exact)fields.effort=exact;
+    else if(dots&&text.length===5)fields.effort=dots[1].length;
+    else {
+      const tags=text.match(/dot[-_ ]?[1-5](?!\d)|[\p{L}]+/giu)||[];
+      const levels=new Set(tags.map(C.effortLevel).filter(Boolean));
+      if(levels.size===1)fields.effort=levels.values().next().value;
+    }
+  }
+  return C.modelInfo(fields);
+}
+function readControls(hash){
+  if(!hash||!document.querySelectorAll)return false;
+  const found={};
+  let count=0;
+  for(const node of document.querySelectorAll(controlSelector)){
+    if(++count>24)break;
+    const context=controlContext(node),key=JSON.stringify(context);
+    const previous=seenControls.get(node);
+    // A previous workspace's still-mounted control can outlive a session
+    // change. Wait for replacement or a new selection on that element.
+    if(previous&&previous.hash!==hash&&previous.key===key)continue;
+    seenControls.set(node,{hash,key});
+    for(const [field,value] of Object.entries(context)){
+      if(!(field in found))found[field]=value;
+      else if(found[field]!==value)found[field]=''; // conflicting visible controls
+    }
+  }
+  const next=C.modelInfo(found);
+  if(nativeOwner===hash&&['model','effort','speed'].every(k=>next[k]===nativeContext[k]))return false;
+  selectionChangedAt=nativeOwner===hash?Date.now():0;
+  nativeContext=next;nativeOwner=hash;cachedPublicState=null;
+  return true;
+}
+function withSelection(usage,hash){
+  if(!usage||hash!==nativeOwner)return usage;
+  const {model,speed,effort,...quota}=usage;
+  return {...quota,...C.selectedContext(usage,nativeContext)};
+}
 function publicState(){
   const state=monitor.state;
   if(!cachedPublicState||cachedUsage!==state.usage||cachedStatus!==state.status||cachedAt!==state.updatedAt||cachedInterval!==cfg.interval){
-    cachedUsage=state.usage;cachedStatus=state.status;cachedAt=state.updatedAt;cachedInterval=cfg.interval;cachedPublicState=C.publicSnapshot({...state,interval:cfg.interval});
+    cachedUsage=state.usage;cachedStatus=state.status;cachedAt=state.updatedAt;cachedInterval=cfg.interval;cachedPublicState=C.publicSnapshot({...state,usage:withSelection(state.usage,state.profileKey),interval:cfg.interval});
   }
   return cachedPublicState;
 }
@@ -30,6 +118,7 @@ function stop(){
   stopped=true;clearTimeout(pollTimer);clearTimeout(eventTimer);clearInterval(tickTimer);clearTimeout(generationTimer);
   eventTimer=null;generationTimer=null;observer?.disconnect();layout?.destroy();hoverDetails?.destroy();pillRing?.destroy();pillMiniRing?.destroy();monitor.invalidate();
   window.removeEventListener?.('message',onMessage);document.removeEventListener?.('visibilitychange',onVisibility);
+  document.removeEventListener?.('input',onNativeInput,true);
   window.removeEventListener?.('focus',onFocus);window.removeEventListener?.('online',onOnline);window.removeEventListener?.('offline',onOffline);
   window.removeEventListener?.('pageshow',onPageShow);window.removeEventListener?.('pagehide',onPageHide);
   chrome.runtime.onMessage?.removeListener?.(onRuntimeMessage);chrome.storage.onChanged?.removeListener?.(onStorageChanged);
@@ -72,14 +161,20 @@ async function usage(auth,signal){
         const normalized=C.normalize(cached.raw);
         const crossed=at=>at!=null&&at>cached.at&&at<=Date.now();
         if(!normalized.windows.some(w=>crossed(w.resetAt))&&!normalized.resets?.details.some(c=>crossed(c.expiresAt))){
-          C.observe(normalized.windows,cached.at,cached.history);
+          // Replay using the original context. This tab may have a different selector.
+          C.observe(normalized.windows,cached.at,cached.history,C.modelInfo(cached.observed??normalized));
           return {normalized,updatedAt:cached.at,profileKey:hash};
         }
       }catch{/* A corrupt or older cache entry is a miss. */}
     }
     const headers={'authorization':'Bearer '+auth.token,'chatgpt-account-id':auth.account};
     const raw=await json('/backend-api/wham/usage',headers,signal);
-    const normalized=C.normalize(raw);const at=Date.now();let resetsCheckedAt=0;
+    if(signal.aborted)throw new DOMException('Aborted','AbortError');
+    const normalized=C.normalize(raw);
+    readControls(hash);
+    const observed=C.modelInfo(withSelection(normalized,hash));
+    const at=Date.now(),discontinuity=selectionChangedAt>(cached?.at??at);
+    let resetsCheckedAt=0;
     if(normalized.resets?.available>0&&normalized.resets.detailsKnown&&
        normalized.resets.details.length>=normalized.resets.available&&normalized.resets.details.every(c=>c.expiresAt!==null)){
       resetsCheckedAt=at; // The usage response already contains complete deadlines.
@@ -93,12 +188,12 @@ async function usage(auth,signal){
         if(previous.detailsKnown&&!normalized.resets.details.length)normalized.resets=previous;
       }else{
         resetsCheckedAt=at;
-        try{const details=C.resetCredits(await json('/backend-api/wham/rate-limit-reset-credits',headers,signal,3000));if(details&&details.available===normalized.resets.available&&details.detailsKnown&&details.details.length>=normalized.resets.details.length)normalized.resets=details;}
+        try{const details=C.resetCredits(await json('/backend-api/wham/rate-limit-reset-credits',headers,signal,3000),Date.now());if(details&&details.available===normalized.resets.available&&details.detailsKnown&&details.details.length>=normalized.resets.details.length)normalized.resets=details;}
         catch{/* Counts and ordinary usage remain available if the optional details endpoint fails. */}
       }
     }
     if(signal.aborted)throw new DOMException('Aborted','AbortError');
-    const history=C.observe(normalized.windows,at,cached?.history);
+    const history=C.observe(normalized.windows,at,cached?.history,observed,discontinuity);
     const commit=async()=>{
       if(signal.aborted)return;
       checkedResetRevision=resetRevision;
@@ -111,7 +206,7 @@ async function usage(auth,signal){
         const next=Object.fromEntries(Object.entries(latest).filter(([key,v])=>
           key!==hash&&/^[a-f0-9]{64}$/.test(key)&&v?.version===2&&Number.isFinite(v.at)&&
           v.at<=Date.now()&&Date.now()-v.at<3600000).sort((a,b)=>b[1].at-a[1].at).slice(0,7));
-        next[hash]={version:2,raw:wire(normalized),at,resetsCheckedAt,history};
+        next[hash]={version:2,raw:wire(normalized),at,resetsCheckedAt,history,observed};
         await chrome.storage.local.set({limitLiveCache:next});
       };
       return navigator.locks?navigator.locks.request('chatgpt-limit-live-usage-v1',{signal},write):write();
@@ -120,7 +215,7 @@ async function usage(auth,signal){
   };
   return navigator.locks?navigator.locks.request('chatgpt-limit-live-usage-v1',{signal},run):run();
 }
-const monitor=new C.Monitor({session:signal=>json('/api/auth/session',{},signal),usage,changed:()=>{render();publish()}});
+const monitor=new C.Monitor({session:signal=>json('/api/auth/session',{},signal),usage,changed:state=>{if(state.status==='current')readControls(state.profileKey);render();publish()}});
 function request(delay=1000){
   if(stopped)return;
   // Coalesce page activity; a busy page cannot produce an unbounded request loop.
@@ -162,8 +257,15 @@ function render(){
   setData(host,'theme',cfg.theme);setData(host,'collapsed',cfg.collapsed?'yes':'no');setData(host,'hidden',cfg.hidden?'yes':'no');setData(host,'layout',cfg.widgetLayout);
   css('--diameter',cfg.diameter+'px');
   if(cfg.hidden){lastLayoutKey='';hoverDetails?.hide();return;}
-  const state=publicState(),{primary,secondary}=C.selectWindows(state),model=UI.orbModel(state,cfg),mini=UI.secondaryOrbModel(state,cfg),dual=!!mini,colors=UI.effectiveColors(cfg);
+  const state=publicState(),{primary,secondary}=C.selectWindows(state),model=UI.orbModel(state,cfg),mini=UI.secondaryOrbModel(state,cfg),dual=!!mini,colors=UI.paintColors(cfg);
   const miniSize=UI.miniMetrics(cfg);
+  const contextHTML=state.usage&&!model.stale?UI.effortBadges(state.usage,true):'';
+  setData(host,'context',contextHTML?'yes':'no');
+  if(lastHudHTML!==contextHTML){
+    refs.hudContext.innerHTML=contextHTML;
+    refs.hudContext.hidden=!contextHTML;
+    lastHudHTML=contextHTML;
+  }
   const primaryTone=cfg.adaptiveColors&&primary?model.tone:'normal';
   const miniTone=cfg.adaptiveColors&&mini?mini.tone:'normal';
   setData(host,'dual',dual?'yes':'no');
@@ -208,7 +310,7 @@ function render(){
     setText(refs.pillMini,`${mini.tag||mini.label} · ${mini.percent}${mini.stale?' · ?':''}`);
     pillMiniRing?.update(mini,{...cfg,ringWidth:miniSize.ringWidth});
   }
-  const layoutKey=`${cfg.diameter}:${cfg.collapsed}:${cfg.position}:${cfg.widgetLayout}:${cfg.metric}:${dual}:${cfg.showPeriodTags}:${cfg.point?.x??''}:${cfg.point?.y??''}`;
+  const layoutKey=`${contextHTML}:${cfg.diameter}:${cfg.collapsed}:${cfg.position}:${cfg.widgetLayout}:${cfg.metric}:${dual}:${cfg.showPeriodTags}:${cfg.point?.x??''}:${cfg.point?.y??''}`;
   if(layoutKey!==lastLayoutKey){lastLayoutKey=layoutKey;layout?.update();}
   hoverDetails?.update();
 }
@@ -217,8 +319,8 @@ function mount(){
   if(stopped||host?.isConnected)return;
   if(!host){
     host=document.createElement('div');host.id='chatgpt-limit-live';host.style.cssText='position:fixed;z-index:2147483000;display:block';root=host.attachShadow({mode:'closed'});
-    root.innerHTML=`<style>${UI.styles}</style><div class="pill-cluster" id="pillCluster"><div class="pill-shell" id="pillShell" tabindex="0" role="group" aria-label="${UI.t.drag}"><svg class="pill-ring" id="pillRingSvg" aria-hidden="true"><path class="pill-ring-track" id="pillRingTrack"/><path class="pill-ring-progress" id="pillRingProgress" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><div class="pill" id="pill" role="button" tabindex="0" aria-label="${UI.t.expand}"></div></div><div class="pill-shell pill-mini" id="pillMiniShell" tabindex="0" role="group" aria-label="${UI.t.drag}" hidden><svg class="pill-ring" id="pillMiniRingSvg" aria-hidden="true"><path class="pill-ring-track" id="pillMiniRingTrack"/><path class="pill-ring-progress" id="pillMiniRingProgress" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><div class="pill" id="pillMini" role="button" tabindex="0" aria-label="${UI.t.expand}"></div></div></div><div class="orb-cluster" id="orbCluster"><div class="orb-slot" id="orbSlot"><article class="orb orb-primary" id="orb" tabindex="0" role="button" aria-haspopup="dialog" aria-controls="orbTooltip"><svg class="orb-ring" id="ringSvg" viewBox="0 0 50 50" aria-hidden="true"><circle class="ring-track" id="ringTrack"/><circle class="ring-progress" id="ringProgress" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><div class="orb-center"><strong class="orb-number" id="orbPercent">…</strong></div></article><span class="orb-tag" id="orbTag" aria-hidden="true" hidden></span></div><div class="orb-slot slot-mini" id="orbMiniSlot" hidden><article class="orb orb-mini" id="orbMini" tabindex="0" role="button" aria-haspopup="dialog" aria-controls="orbTooltip"><svg class="orb-ring" id="miniRingSvg" viewBox="0 0 38 38" aria-hidden="true"><circle class="ring-track" id="miniRingTrack"/><circle class="ring-progress" id="miniRingProgress" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><div class="orb-center"><strong class="orb-number" id="orbMiniPercent">…</strong></div></article><span class="orb-tag" id="orbMiniTag" aria-hidden="true"></span></div></div><div class="orb-tooltip" id="orbTooltip" role="dialog" aria-label="${C.POOL}" hidden></div>`;
-    for(const id of ['orbCluster','orbSlot','orb','orbPercent','orbTag','ringSvg','ringProgress','ringTrack','orbMiniSlot','orbMini','orbMiniPercent','orbMiniTag','miniRingSvg','miniRingProgress','miniRingTrack','pillCluster','pill','pillShell','pillRingSvg','pillRingTrack','pillRingProgress','pillMini','pillMiniShell','pillMiniRingSvg','pillMiniRingTrack','pillMiniRingProgress','orbTooltip'])refs[id]=root.getElementById(id);
+    root.innerHTML=`<style>${UI.styles}</style><div class="pill-cluster" id="pillCluster"><div class="pill-shell" id="pillShell" tabindex="0" role="group" aria-label="${UI.t.drag}"><svg class="pill-ring" id="pillRingSvg" aria-hidden="true"><path class="pill-ring-track" id="pillRingTrack"/><path class="pill-ring-progress" id="pillRingProgress" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><div class="pill" id="pill" role="button" tabindex="0" aria-label="${UI.t.expand}"></div></div><div class="pill-shell pill-mini" id="pillMiniShell" tabindex="0" role="group" aria-label="${UI.t.drag}" hidden><svg class="pill-ring" id="pillMiniRingSvg" aria-hidden="true"><path class="pill-ring-track" id="pillMiniRingTrack"/><path class="pill-ring-progress" id="pillMiniRingProgress" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><div class="pill" id="pillMini" role="button" tabindex="0" aria-label="${UI.t.expand}"></div></div></div><div class="orb-cluster" id="orbCluster"><div class="orb-slot" id="orbSlot"><article class="orb orb-primary" id="orb" tabindex="0" role="button" aria-haspopup="dialog" aria-controls="orbTooltip"><svg class="orb-ring" id="ringSvg" viewBox="0 0 50 50" aria-hidden="true"><circle class="ring-track" id="ringTrack"/><circle class="ring-progress" id="ringProgress" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><div class="orb-center"><strong class="orb-number" id="orbPercent">…</strong></div></article><span class="orb-tag" id="orbTag" aria-hidden="true" hidden></span></div><div class="orb-slot slot-mini" id="orbMiniSlot" hidden><article class="orb orb-mini" id="orbMini" tabindex="0" role="button" aria-haspopup="dialog" aria-controls="orbTooltip"><svg class="orb-ring" id="miniRingSvg" viewBox="0 0 38 38" aria-hidden="true"><circle class="ring-track" id="miniRingTrack"/><circle class="ring-progress" id="miniRingProgress" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><div class="orb-center"><strong class="orb-number" id="orbMiniPercent">…</strong></div></article><span class="orb-tag" id="orbMiniTag" aria-hidden="true"></span></div></div><div class="hud-context" id="hudContext" hidden></div><div class="orb-tooltip" id="orbTooltip" role="dialog" aria-label="${C.POOL}" hidden></div>`;
+    for(const id of ['orbCluster','orbSlot','orb','orbPercent','orbTag','ringSvg','ringProgress','ringTrack','orbMiniSlot','orbMini','orbMiniPercent','orbMiniTag','miniRingSvg','miniRingProgress','miniRingTrack','pillCluster','pill','pillShell','pillRingSvg','pillRingTrack','pillRingProgress','pillMini','pillMiniShell','pillMiniRingSvg','pillMiniRingTrack','pillMiniRingProgress','hudContext','orbTooltip'])refs[id]=root.getElementById(id);
     pillRing=new globalThis.LimitLivePill(refs.pillShell,refs.pillRingSvg,refs.pillRingTrack,refs.pillRingProgress);
     pillMiniRing=new globalThis.LimitLivePill(refs.pillMiniShell,refs.pillMiniRingSvg,refs.pillMiniRingTrack,refs.pillMiniRingProgress);
     for(const pill of [refs.pill,refs.pillMini]){
@@ -246,6 +348,11 @@ function onMessage(event){
   else if(type==='reset'){nativeResetRevision++;request(0);}
 }
 const onVisibility=()=>{if(stopped)return;if(!document.hidden)request(0);publish(true);schedule()};
+function onNativeInput(event){
+  if(stopped||monitor.state.status!=='current'||!event.target?.matches?.('input[type="range"]')||
+     !event.target.matches(controlSelector))return;
+  if(readControls(monitor.state.profileKey)){render();publish();}
+}
 const onFocus=()=>{if(stopped)return;request(0);publish(true)};
 const onOnline=()=>{if(!stopped)request(0)};
 const onOffline=()=>{if(stopped)return;monitor.emit({status:'offline'});schedule()};
@@ -261,6 +368,7 @@ const onRuntimeMessage=(message,_sender,respond)=>{
 const onStorageChanged=(changes,area)=>{if(!stopped&&area==='local'&&changes.limitLiveSettings){cfg=C.settings(changes.limitLiveSettings.newValue);render();publish();schedule()}};
 window.addEventListener('message',onMessage);
 document.addEventListener('visibilitychange',onVisibility);
+document.addEventListener('input',onNativeInput,true);
 window.addEventListener('focus',onFocus);window.addEventListener('online',onOnline);window.addEventListener('offline',onOffline);
 window.addEventListener('pageshow',onPageShow);window.addEventListener('pagehide',onPageHide);
 chrome.runtime.onMessage.addListener(onRuntimeMessage);
@@ -275,10 +383,14 @@ colorScheme?.addEventListener?.('change',onSchemeChange);
     if(!host?.isConnected)mount();
     if(generationTimer)return;
     generationTimer=setTimeout(()=>{generationTimer=null;if(stopped)return;
+      if(monitor.state.status==='current'&&readControls(monitor.state.profileKey)){render();publish();}
       const generating=!!document.querySelector('[data-testid="stop-button"],button[aria-label="Stop generating"]');
       if(wasGenerating&&!generating)request(1500);wasGenerating=generating;
     },250);
-  });observer.observe(document.documentElement,{subtree:true,childList:true});
+  });observer.observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,
+    attributeFilter:['data-testid','data-model','data-model-slug','data-effort','data-effort-level','data-effort-dots',
+      'data-reasoning-effort','data-speed','data-speed-multiplier','aria-valuenow','aria-valuemin','aria-valuemax','aria-valuetext','aria-label',
+      'aria-checked','aria-pressed','aria-selected','aria-hidden','hidden','title']});
   tickTimer=setInterval(()=>{if(!alive()){stop();return}if(!document.hidden)render();publish()},15000);
   window.postMessage({source:'limit-live-query-v1'},location.origin);refresh();
 })();

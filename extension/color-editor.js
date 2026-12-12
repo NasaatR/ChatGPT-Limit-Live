@@ -31,7 +31,7 @@ class ColorEditor {
       };
       slider.onpointerdown=()=>this.channelGuard.delete(channel);
       slider.onkeydown=e=>{
-        if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();return this.resetChannel(i,channel);}
+        if(['Delete','Backspace'].includes(e.code||e.key)){e.preventDefault();return this.resetChannel(i,channel);}
         this.channelGuard.delete(channel);
       };
       slider.setAttribute?.('aria-keyshortcuts','Delete');
@@ -115,8 +115,9 @@ class ColorEditor {
     const nums=[0,1,2].map(i=>parseInt(value.slice(1+i*2,3+i*2),16));
     this.q('colorEditorTitle').textContent=UI.colorLabel(this.key,this.getSettings());this.q('colorValue').textContent=value.toUpperCase();
     const rgbReadout=this.q('colorRgbValue');if(rgbReadout)rgbReadout.textContent=`rgb(${nums[0]}, ${nums[1]}, ${nums[2]})`;
-    this.q('colorPreview').style.setProperty('background',C.gray(value));
-    this.q('colorPreview').style.setProperty('color',C.contrast('#000000',C.gray(value))>C.contrast('#ffffff',C.gray(value))?'#000000':'#ffffff');
+    const rendered=UI.paintColors(this.getSettings())[this.key];
+    this.q('colorPreview').style.setProperty('background',rendered);
+    this.q('colorPreview').style.setProperty('color',C.contrast('#000000',rendered)>C.contrast('#ffffff',rendered)?'#000000':'#ffffff');
     for(const [i,channel] of ['R','G','B'].entries()){
       const n=nums[i],slider=this.q('color'+channel),num=this.q('color'+channel+'Number'),out=this.q('color'+channel+'Value');
       if(slider){

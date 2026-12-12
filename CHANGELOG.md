@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.2.0 · 2026-12-12
+
+- Added active effort, a five-dot Ultra indicator and separate Fast speed badges in the popup and HUD.
+- Added per-account, model and speed observations for High / Max / Ultra runtime estimates.
+- Added scoped saved-reset guidance and distinct Personal and Work labels with live countdowns.
+- Restored purposeful gauge and alert colors while keeping surfaces neutral.
+- Refined live previews, keyboard navigation, setting transfers and recovery after storage errors.
+- Restored missing manifest artwork and extended unit, DOM and browser regression coverage.
+
+
 ## 2.1.0 — 2026-12-12 · Astra Round 2
 
 - Compare anonymous Personal and Work snapshots in the popup. Keep account windows, freshness, deadlines and selection separate. Clear comparisons from Settings → App.

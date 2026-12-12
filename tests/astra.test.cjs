@@ -210,14 +210,17 @@ test('invalid ranges and keys still fail v2 import, including JS timer overflow'
     assert.throws(()=>C.importSettings(JSON.stringify(data)),{code:'settingsImport'});
   }
 });
-test('projected colors and static UI literals are neutral, with distinct non-color warnings',()=>{
+test('projected chrome and non-semantic CSS are neutral, with distinct non-color warnings',()=>{
   const u=ui();
   for(const theme of ['light','dark']){
     const colors=u.paintColors(C.settings({theme,colorOverrides:{pill:'#ff0033',warning:'#9acd32'}}));
-    for(const hex of Object.values(colors))assert.match(hex,/^#([a-f0-9]{2})\1\1$/);
+    assert.equal(colors.warning,'#9acd32');
+    assert.equal(colors.critical,theme==='dark'?'#ff8585':'#b52232');
+    assert.equal(colors.ring,theme==='dark'?'#54d89b':'#08774e');
+    for(const [key,hex] of Object.entries(colors))if(!['ring','warning','critical'].includes(key))assert.match(hex,/^#([a-f0-9]{2})\1\1$/);
     assert.ok(C.contrast(colors.percent,colors.background)>=4.5);
   }
-  for(const [,r,g,b] of u.styles.matchAll(/#([\da-f]{2})([\da-f]{2})([\da-f]{2})/ig))assert.ok(r===g&&g===b);
+  for(const [,r,g,b] of u.styles.replace(/--accent-(?:healthy|critical|caution|boost|ultra|work|personal):#[a-f0-9]{6}/g,'').matchAll(/#([\da-f]{2})([\da-f]{2})([\da-f]{2})/ig))assert.ok(r===g&&g===b);
   for(const [,r,g,b] of u.styles.matchAll(/rgba?\(\s*(\d+),\s*(\d+),\s*(\d+)/gi))assert.ok(r===g&&g===b);
   assert.doesNotMatch(u.styles,/border-(?:left|inline-start)\s*:/);
   assert.match(u.meters(current(astra).usage),/class="alert-mark"[^>]+>!!</);

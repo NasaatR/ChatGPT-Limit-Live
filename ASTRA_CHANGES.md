@@ -1,58 +1,43 @@
-# ChatGPT Limit Live 2.0.0 · Astra Round 1
+# ChatGPT Limit Live 2.2.0
 
-12 December 2026 · Chrome MV3 · Based on NasaatR’s 1.9.6 source archive
+12 December 2026 · Manifest V3 · Made by Nasaat
 
-## Apply the patch
+## Source and installation
 
-Extract the original `ChatGPT-Limit-Live.zip`, then extract `ChatGPT-Limit-Live_astra_r1.zip` at that repository root with replacement enabled. The archive has no outer folder. Keep the existing scripts, license and tests. Only changed and new files are included.
+- W33_ChatGPT-Limit-Live_v22_Ultra.zip, v2.1.0, SHA-256 `ff762ba293fb8a21dc516b1a2a5133783356243928600ab60067b9eefbbc7fdf`.
+- The W33 delivery omitted all three PNGs named in the manifest. The initial result was 265 passes and one missing-icon failure. Only the 16, 48 and 128 px PNGs were recovered from the earlier ChatGPT-Limit-Live-v2.1.0.zip build with SHA-256 `823149236957a8836596404db754679647b8a89f04a3e79f96645ecf3d963a1b`. This is a separate build from the historic v2.1.0 checksum in downloads. W33 remains the source of all existing scripts.
+- Unpack the main ZIP and select `ChatGPT-Limit-Live/extension` under **Load unpacked** in `chrome://extensions`. To upgrade, back up the old folder and portable settings, replace the contents at the existing extension path and use **Reload**. Refresh ChatGPT tabs. Keeping the same path retains unpacked identity. Removing the extension can clear local settings.
+- The permission list remains `storage` and `alarms`. Matches stay limited to `https://chatgpt.com/*`. No new runtime dependencies, clipboard grants, host grants, telemetry, automatic redemption or publishing.
 
-For an existing unpacked installation, keep the same folder and reload the extension in `chrome://extensions`. For a new installation, enable Developer mode, select **Load unpacked** and choose the merged `extension` directory. Refresh open ChatGPT tabs.
+## Reasoning and runtime
 
-The source ZIP has SHA-256 `ca011cda53fa7fe6869deffcac67492f5c68094745e30ebdfdf5da2448f41537`.
+The selected model can arrive through a recognized usage field or visible, scoped composer controls. The model, five reasoning levels, dot indicator and speed are allowlisted. Model and speed changes invalidate incompatible estimates. Instant has no tier forecast. An unknown level stays unknown. The lightning badge indicates Fast 1.5x speed. No billing factor is inferred from this label.
 
-## What changed
+Each account and limit window has its own bounded series of numeric observations. Rates are the sum of percentage-point declines divided by the summed hours of matching adjacent samples. Only intervals with the same model, speed and effort qualify. The history covers up to one hour, with at least five minutes of matching observations and no individual interval longer than ten minutes. Crossings, refunds and expired windows break continuity. The controller does not assign a change of active selection to a previous sample.
 
-| Area | Behavior in 2.0 |
-| --- | --- |
-| Allowance | The popup, widget, copied summary and toolbar identify Work, Codex and Excel as one pool. Plain Chat and Instant are excluded. The extension takes percentages from the server. |
-| Model and speed | GPT-6.3 Astra and Fast 1.5x appear when recognized metadata is present. The speed label is informational. Percentages, thresholds and pace calculations are unchanged by model or speed. |
-| Saved resets | A recognized full reset reads “Full reset (Weekly + 5 hr)” or “Полный сброс (неделя + 5 ч)”. A local Use by timestamp and a time-left label are separate from regular window refreshes. Equivalent credits share a row. Earliest deadlines come first. |
-| Urgency | Below 48 hours a clock and outline appear. Below 24 hours the label switches to higher contrast. At 48 hours the style is neutral. At 24 hours the outline remains. Expired and unknown deadlines have explicit labels. The toolbar chooses the nearest upcoming deadline. |
-| Monochrome | Light, dark and automatic themes use neutral surfaces, full borders and text or shape cues. There are no colored left stripes. RGB source values remain editable and exportable. Grayscale conversion is applied at display time, including the toolbar badge. |
-| Interaction | Responsive settings tabs, aligned meters, visible update and copy controls, keyboard focus restoration, and card scrolling at narrow widths. Motion responds to value changes and user actions. Reduced motion disables transitions and animated feedback. |
-| Controls | Sliders expand around exact entries. Double-click or Delete resets one value, preserving coupled values where valid. Physical C and R shortcuts work under EN and RU layouts. Top-row and keypad digits 1–5 switch Settings sections. Composing, modified, repeated and editing keystrokes are ignored. |
-| Packaging | The supplied ZIP omitted all three PNGs referenced by the manifest. New neutral gauge icons at 16, 48 and 128 pixels match the popup mark. The package and manifest both declare 2.0.0. |
+The popup compares High, Max and Ultra. The primary meters use the active level when measured, otherwise the pooled rate or elapsed-period average. A forecast is tied to the observation time. For a profile with two periods the earliest exhaustion before its own refresh limits the estimate. The ≥ mark means a refresh is expected first. An em dash means there is no usable positive rate or a period lacks sufficient evidence. Simultaneous tasks in the shared pool can influence these local estimates. They are planning aids.
 
-## Compatibility and implementation
+See [ChatGPT Work and Codex](https://help.openai.com/en/articles/20001275-chatgpt-work-and-codex) for the picker and factors affecting usage. The scoped DOM and usage fields are compatibility adapters for an evolving interface.
 
-- `extension/core.js` tries an explicit unified or shared pool, then a tagged shared entry, then the legacy `rate_limit`. It selects a single valid source. Arrays, named windows and primary/secondary slots are supported. A duration takes precedence over a label. Repeated windows are deduplicated. Separate limits stay separate. An invalid response produces the unsupported state.
-- The parser accepts reported `used_percent` or `remaining_percent` in the range 0–100. It understands weekly and five-hour durations of 604800 and 18000 seconds. The weekly-only preview uses the same selection logic as the live widget. No second window is invented.
-- `saved_resets`, `banked_resets` and `rate_limit_reset_credits` can carry the count and available item details. The adapter checks `use_by`, `use_by_at` and `expires_at`. An unknown count remains unknown. Grant dates never become deadlines. The server count remains authoritative if details arrive late.
-- `extension/content.js` retains account-scoped caching, skips redundant detail requests when inline deadlines are complete and rechecks after an expiry or native reset. The page bridge emits bounded refresh hints. It does not inspect request bodies or debit usage. Existing session and usage reads are GET-only. The Usage link takes the user to ChatGPT for confirmation. No code consumes a reset.
-- The service worker keeps sanitized snapshots. Manifest permissions remain `storage` and `alarms`, with site access limited to `https://chatgpt.com/*`. Settings JSON excludes usage, session credentials and account identifiers.
-- Both backup formats keep envelope version 1 and accept appearance versions 4, 5 and 6. Earlier snapshots can omit the later mini-widget options. Appearance imports retain unrelated app settings. Version 1.x exports still validate against their original bounds. Version 2 saves exact sizes beyond the former preset ceilings. Numeric safety, geometry, percentage domains and browser timer limits still apply. See [English](README.md) or [Russian](README.ru.md) for the controls.
-- `extension/tooltip.js` and `extension/layout.js` fix re-opening after Escape, card placement, drag capture and focus after expanding a pill. The popup preserves selection through language changes. A double-click near the low end of a slider no longer accidentally shrinks the neighboring arc or critical threshold.
+## Profiles and saved resets
+
+The profile switch in Settings → App controls session-only comparison. Labels use plan metadata. Only periods actually received are rendered. Work can show a single weekly balance and Personal can show both. Profile badges, selection text and cached timestamps remain distinct in either theme. A countdown uses the actual credit expiry. Unknown expiry is shown explicitly.
+
+The advisor considers a confirmed, compatible full, weekly or five-hour credit under 48 hours from expiry. It checks active, fresh profile data and the next natural refresh. For a predicted shortfall it suggests reviewing redemption 15 to 5 minutes before depletion. When the credit will expire first, the corresponding pre-expiry window is optional for a planned task. Within the final margin the cue becomes “now”. A depleted quota can warrant immediate action. When a scheduled refresh is sufficient, wait for it. No time window is proposed on insufficient or stale evidence. Times use the browser's locale and time zone. The user must confirm the account, credit and eligibility in ChatGPT.
+
+## Interface and transfer
+
+- Neutral chrome and borders, green healthy meters, amber warnings, red critical readings, cyan Fast, violet Ultra. Personal and Work have separate label colors. Alerts also use words, symbols, and timing. Existing gauge overrides remain usable.
+- The popup has an outer limit of 400 × 600 CSS px. Longer settings and secondary content scroll inside the panel. Controls wrap on narrow screens. Focus and open disclosures survive timer ticks.
+- Settings support RU and EN, grouped controls, live preview, exact values, per-parameter reset and acknowledged saves. Use a double-click on a slider or Delete. S and O open settings and overview. Digits 1–5 switch groups. C and R copy status and refresh on Overview. The shortcuts follow physical key codes and ignore editing targets.
+- Copy appearance or the full preference snapshot, then import from the clipboard. Clipboard access depends on browser policy. The JSON and file fallbacks remain available. Exports exclude usage, tokens and account identities. Appearance import preserves unrelated settings. Undo is available after a successful import.
+- The earlier Round 1 notes are retained in ASTRA_CHANGES_R1.md. Round 2 notes and historical checksums are unchanged.
 
 ## Verification
 
-| Check | Result |
-| --- | --- |
-| Original source | 208 of 208 tests passed before edits. The original 13 test files are unchanged. |
-| `npm run check` | All ten runtime scripts parsed. |
-| `npm test` | 232 passed, including 24 new regression cases in `tests/astra.test.cjs`. Zero failures and zero skipped. |
-| `npm run test:browser` | 120 popup views in headless Chromium 141 across 320, 360, 375, 390 and 400 CSS px. Both languages, both themes, all six views, increased text spacing in half the combinations, reduced motion and target dimensions were checked. |
-| Rendered color | Exact channel equality was checked on 48 popup screenshots, an edited RGB preview, circles, pills, hover cards and a stacked pair. All three PNG icons were checked separately. |
-| Input and widget | Large typed values, fractional arc width, double-click and keyboard resets, Russian physical shortcuts, focus return, pointer and keyboard expansion, viewport fit and inline deadline handling were exercised on synthetic data. |
-| `python3 package.py` | Validates manifest paths and generates a full local archive after the overlay. Generated bundles and checksums are excluded from this patch. |
 
-Node 24.24.0 and Python 3.12.16 were used. The optional browser checks require Playwright, tested with 1.62.1. Supply `CHROMIUM_PATH` when using a separate Chromium executable. No dependencies are required for the extension or the Node test suite.
-
-## Limits of verification
-
-The browser tests load the real popup and isolated content scripts with simulated Chrome APIs and intercepted local responses. The service worker and bridge run in their own test harnesses. A signed-in session, actual MV3 installation, live toolbar pinning and reset consumption were outside these checks. Reflow checks cover specific WCAG 2.2 criteria and do not establish full conformance.
-
-The internal usage service can change independently of the public product. The optional pool, model and reset field aliases are defensive mappings tested with fixtures. The public descriptions below explain product behavior and do not specify a stable wire schema. For release QA, compare a weekly-only and a dual-window account with ChatGPT Usage, verify the workspace, then confirm that a saved deadline matches local time without spending a reset.
-
-- [Using Codex with your ChatGPT plan](https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan)
-- [Agent speed settings](https://learn.chatgpt.com/docs/agent-configuration/speed)
-- [Managing usage with Astra in Work and Codex](https://help.openai.com/en/articles/20001516-managing-usage-with-gpt-6-astra-in-work-and-codex)
+- Node.js 24.24.0 ran all 322 unit, integration and simulated DOM cases, with 322 passes, zero failures, zero skips and zero cancellations. The full command used `node --test --test-isolation=none tests/*.test.cjs`. The 314 earlier cases also passed with normal process isolation and the 8 additional UI cases passed separately. All 10 runtime scripts passed JavaScript parsing.
+- The previous exact version assertion now checks 2.2.0. The v2.1 all-gray tests now enforce neutral chrome outside specific semantic marks, with positive color checks and checks for left-edge stripes. The existing interaction and layout matrix remains in the suite. Optional `SMOKE_TIMEOUT_MS` extends waits on busy hosts.
+- Chromium Headless Shell 143 rendered the RU 400 × 600 dark two-profile popup with fixture data, a five-dot Ultra label, a Fast badge, the redemption window and three estimates. The full `npm run test:browser` matrix is included but remained unverified due to Chromium launch and screenshot timeouts under host contention. No claim is made for unobserved combinations.
+- Full Chromium 156 could not create the disposable profile socket in this environment. Native installation, an in-place Chrome upgrade, actual service worker lifecycle, production account responses and live redemption were not tested. No actual usage was consumed.
+- `python package.py` validates manifest references, package version, permissions, per-file archive integrity and SHA-256. The delivery contains the ready-to-load extension folder, complete source, tests, notices and matching deterministic 2.2.0 ZIP under downloads.
