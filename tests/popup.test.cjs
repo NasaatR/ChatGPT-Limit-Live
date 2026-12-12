@@ -45,7 +45,16 @@ test('a rejected autosave is visible and restores the last saved color',async()=
 test('manual sizing enforces genuine physical domain bounds while extending beyond slider rail',async()=>{
   const r=popup();await r.settle();
   await r.elements.get('diameterNumber').onchange({target:{value:'20'}});assert.equal(r.saved.limitLiveSettings.diameter,20);
-  await r.elements.get('diameterNumber').onchange({target:{value:'401'}});assert.equal(r.saved.limitLiveSettings.diameter,20);assert.match(r.elements.get('error').textContent,/20–400/);
+  for(const value of ['401','4096']){
+    await r.elements.get('diameterNumber').onchange({target:{value}});
+    assert.equal(r.saved.limitLiveSettings.diameter,Number(value));
+    assert.equal(r.elements.get('diameter').max,value);
+  }
+  for(const value of ['19','20.1','9007199254740992','']){
+    await r.elements.get('diameterNumber').onchange({target:{value}});
+    assert.equal(r.saved.limitLiveSettings.diameter,4096);
+    assert.ok(r.elements.get('error').textContent);
+  }
 });
 
 test('English is the initial UI even in Russian Chrome and language changes apply without reopening',async()=>{const r=popup();await r.settle();assert.equal(r.document.documentElement.lang,'en');assert.match(r.elements.get('app').innerHTML,/Overview/);r.elements.get('settings').onclick();r.elements.get('pref_colorsGroup').onclick();await r.elements.get('language_ru').onclick();assert.equal(r.saved.limitLiveSettings.language,'ru');assert.equal(r.document.documentElement.lang,'ru');assert.match(r.elements.get('app').innerHTML,/Обзор/);assert.match(r.elements.get('meters').innerHTML,/73,4%/);assert.equal(r.elements.get('prefs').hidden,false);assert.equal(r.elements.get('colorsGroup').hidden,false);assert.equal(r.elements.get('geometryGroup').hidden,true);const reopened=popup(false,r.saved.limitLiveSettings);await reopened.settle();assert.equal(reopened.document.documentElement.lang,'ru')});
@@ -319,4 +328,21 @@ test('toolbar badgeSource controls, layout-independent KeyboardEvent.code shortc
  box.value=JSON.stringify(r.ctx.LimitLiveCore.exportSettings({badgeSource:'lowest',language:'en'},'1.9.5'));
  box.oninput({target:box});
  assert.match(r.elements.get('jsonSummary').textContent,/Lowest/);
+});
+test('incognito popup without active content state disables refresh and comparison, and returning to overview refreshes live clocks',async()=>{
+ const r=popup();await r.settle();
+ const clockNode={dataset:{clock:String(Date.now()+60000)},textContent:'stale',closest:()=>({dataset:{expiry:'urgent'}})};
+ r.elements.get('overview').querySelectorAll=sel=>sel==='[data-clock]'?[clockNode]:[];
+ r.elements.get('settings').onclick();
+ r.elements.get('overviewTab').onclick();
+ assert.notEqual(clockNode.textContent,'stale');
+ assert.match(clockNode.textContent,/^0h 0[01]m \d\ds$/);
+ const origQuery=r.ctx.chrome.tabs.query,origSend=r.ctx.chrome.tabs.sendMessage;
+ r.ctx.chrome.tabs.query=async()=>[{id:9,incognito:true}];
+ r.ctx.chrome.tabs.sendMessage=async()=>undefined;
+ await r.ctx.refresh();
+ assert.equal(r.elements.get('refreshNow').disabled,true);
+ assert.equal(r.elements.get('compareProfiles').disabled,true);
+ assert.equal(r.elements.get('compareProfiles').checked,false);
+ r.ctx.chrome.tabs.query=origQuery;r.ctx.chrome.tabs.sendMessage=origSend;
 });

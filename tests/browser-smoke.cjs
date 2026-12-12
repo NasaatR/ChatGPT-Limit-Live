@@ -237,10 +237,170 @@ async function widget(browser,collapsed=false){
   await page.close();
   console.log((collapsed?'Pill':'Orb')+' focus, tooltip and synthetic read-only usage passed');
 }
+// Use the actual service worker with a Chrome API fixture. No live account.
+async function installComparison(page){
+  await page.evaluate(()=>{
+    fixture.now=Date.now();
+    Date.now=()=>fixture.now;
+    const event={addListener(){}},noop=async()=>{};
+    const session={};
+    chrome.storage.session={
+      get:async k=>({[k]:structuredClone(session[k])}),
+      set:async patch=>Object.assign(session,structuredClone(patch))
+    };
+    Object.assign(chrome.runtime,{
+      getURL:name=>'chrome-extension://local-fixture/'+name,
+      onInstalled:event,onStartup:event,onMessage:{addListener:fn=>fixture.listener=fn}
+    });
+    Object.assign(chrome.action,{setBadgeText:noop,setBadgeBackgroundColor:noop,setBadgeTextColor:noop,setTitle:noop});
+    chrome.alarms={onAlarm:event};
+    Object.assign(chrome.tabs,{onActivated:event,onUpdated:event,onRemoved:event});
+    fixture.send=(msg,sender)=>new Promise((resolve,reject)=>{
+      if(!fixture.listener(msg,{id:chrome.runtime.id,...sender},reply=>resolve(structuredClone(reply))))
+        reject(Error('Unexpected message '+msg.type));
+    });
+    chrome.runtime.sendMessage=msg=>{
+      if(fixture.fail&&msg.type==='limit-live-compare')return Promise.resolve({ok:false});
+      return fixture.send(msg,{url:chrome.runtime.getURL('popup.html')});
+    };
+  });
+  const worker=require('node:fs').readFileSync(file('background.js'),'utf8');
+  await page.addScriptTag({content:'(()=>{const importScripts=()=>{};\n'+worker+'\n})();'});
+  await page.evaluate(async raw=>{
+    const H=3600000,base=fixture.now;
+    fixture.report=async(id,payload)=>{
+      const state={status:'current',updatedAt:Date.now(),usage:C.normalize(payload,Date.now())};
+      const msg={type:'limit-live-snapshot',state,foreground:true,profileKey:String(id).repeat(64)};
+      const reply=await fixture.send(msg,{tab:{id:1},frameId:0,url:'https://chatgpt.com/'});
+      if(!reply.ok)throw Error('Rejected fixture');
+      await refresh();
+    };
+    fixture.work={workspace_type:'work',combined_pool:{weekly:{remaining_percent:42,reset_at:base+85*H},
+      current_model:'gpt-6-instant',speed:'fast'},saved_resets:{available_count:1,
+      items:[{type:'full',status:'available',use_by:base+48*H}]}};
+    fixture.personal={...raw,plan_type:'plus',saved_resets:{available_count:1,
+      items:[{type:'full',title:'Private account',id:'secret',status:'available',use_by:base+24*H}]}};
+    await fixture.report(2,fixture.work);await fixture.report(1,fixture.personal);
+  },raw);
+  await page.waitForSelector('.profile-grid');
+}
+async function comparison(browser){
+  let count=0;
+  for(const width of [320,360,400])for(const language of ['ru','en'])for(const theme of ['light','dark']){
+    const label='Profiles '+[width,language,theme].join('/');
+    const page=await popup(browser,width,{language,theme},theme==='dark');
+    await installComparison(page);
+    const cards=page.locator('.profile');
+    assert.equal(await cards.count(),2);
+    const [work,personal]=await cards.evaluateAll(nodes=>nodes.map(e=>({
+      x:e.getBoundingClientRect().x,y:e.getBoundingClientRect().y,
+      windows:e.querySelectorAll('.profile-window').length,active:e.getAttribute('aria-current')
+    })));
+    assert.ok(work.x<personal.x&&work.y===personal.y,'profiles stay side by side');
+    assert.deepEqual([work.windows,personal.windows,personal.active],[1,2,'true']);
+    assert.equal(await page.locator('.profile-reset[data-expiry=normal]').count(),1);
+    assert.equal(await page.locator('.profile-reset[data-expiry=soon]').count(),1);
+    assert.equal(await page.locator('.burn-rate').count(),2);
+    assert.match(await page.locator('#poolInfo').innerText(),/GPT-6.3 Astra[\s\S]*1\.5x/);
+    await bounds(page,label);await grayscale(page,label);
+    assert.doesNotMatch(await page.innerText('body'),/secret|Private account|[ab01]{64}/);
+    count++;
+    if(width===320&&language==='en'&&theme==='light'){
+      await page.evaluate(()=>{fixture.now+=2300});
+      await page.waitForFunction(()=>document.querySelector('.profile-reset[data-expiry="urgent"] [data-clock]')?.textContent==='23h 59m 58s');
+      assert.equal(await page.locator('.profile-reset[data-expiry=soon]').count(),1);
+      await page.locator('.reset-help summary').click();
+      await page.evaluate(async()=>{
+        const a=document.querySelector('.reset-help summary');
+        fixture.now+=1000;
+        await refresh();
+        if(a!==document.activeElement||!a.parentNode.open)throw Error('Clock change disrupted reset help');
+      });
+      await page.locator('#overviewTab').focus();
+      await page.keyboard.press('KeyC');
+      const status=await page.evaluate(()=>fixture.copies.at(-1));
+      assert.match(status,/73\.4%/);assert.doesNotMatch(status,/42%|secret|Private account|[01]{64}/);
+      await page.click('#settings');await page.keyboard.press('Digit4');
+      const toggle=page.locator('#compareProfiles');
+      await page.evaluate(()=>{fixture.fail=true});await toggle.click();
+      assert.equal(await toggle.isChecked(),true);
+      assert.match(await page.locator('#error').textContent(),/Could not update/);
+      await page.evaluate(()=>{fixture.fail=false});await toggle.click();
+      assert.equal(await toggle.isChecked(),false);assert.equal(await cards.count(),0);
+      await toggle.click();
+      assert.equal(await cards.count(),0,'cleared snapshots do not return on re-enable');
+      await page.click('#settings');await page.keyboard.press('Digit5');
+      await page.locator('#copySettings').click();
+      const text=await page.evaluate(()=>fixture.copies.at(-1));
+      assert.doesNotMatch(text,/profiles|profileKey|accessToken|updatedAt|email|workspace|plan_type|secret|[12]{64}/i);
+      const backup=JSON.parse(text);
+      assert.equal(backup.extensionVersion,manifest.version);
+      Object.assign(backup.settings,{showPacing:false,backgroundOpacity:0,diameter:4321});
+      await page.click('#toggleJsonBox');
+      await page.locator('#settingsJsonBox').fill(JSON.stringify(backup));
+      await page.click('#applyJsonBtn');
+      await page.waitForFunction(()=>fixture.local.limitLiveSettings.diameter===4321);
+      assert.equal(await page.evaluate(()=>fixture.local.limitLiveSettings.backgroundOpacity),0);
+      await page.click('#overviewTab');
+      assert.equal(await page.locator('.burn-rate,.reset-advice').count(),0);
+      await page.evaluate(()=>fixture.report(2,fixture.work));
+      assert.match(await page.locator('#poolInfo').innerText(),/Instant[\s\S]*0 shared usage/);
+      assert.doesNotMatch(await page.locator('#poolInfo').innerText(),/1\.5x|Astra/);
+      assert.doesNotMatch(await page.locator('#resets').innerText(),/5 hr/);
+      assert.equal(await page.locator('.quota').count(),1);
+      await page.setViewportSize({width:320,height:256});
+      await bounds(page,label+' low viewport');
+      await page.locator('.reset-credit').focus();
+      const box=await page.locator('.reset-credit').boundingBox();
+      assert.ok(box.y>=0&&box.y+box.height<=256.5,'focus stays visible after scrolling');
+      await page.evaluate(()=>{fixture.now+=24*3600000;});
+      await page.waitForFunction(()=>!!document.querySelector('.profile-reset[data-expiry="expired"]'));
+      assert.equal(await page.locator('.profile-reset[data-expiry=urgent]').count(),1);
+      assert.equal(await page.locator('.reset-credit:focus').count(),1);
+      await grayscale(page,label+' expired');
+    }else{
+      await page.evaluate(()=>fixture.report(2,fixture.work));
+      assert.equal(await page.locator('.quota').count(),1);
+      assert.match(await page.locator('#poolInfo').innerText(),/Instant/);
+      assert.doesNotMatch(await page.locator('#poolInfo').innerText(),/1\.5x|Astra/);
+      await bounds(page,label+' weekly');await grayscale(page,label+' weekly');
+    }
+    count++;
+    await page.close();
+  }
+  console.log(count+' paired-profile views passed, with live deadlines, selected-account copy and settings import');
+}
+
+async function lowHeight(browser){
+  for(const language of ['en','ru']){
+    const page=await popup(browser,320,{language,theme:'dark'},true);
+    await page.setViewportSize({width:320,height:256});
+    const label='320x256 '+language;
+    await bounds(page,label);
+    await page.click('#settings');
+    for(let i=1;i<=5;i++){
+      await page.keyboard.press('Digit'+i);
+      await bounds(page,label+' section '+i);
+      const group=page.locator('.settings-group:visible');
+      const action=group.locator('a:visible,button:visible:enabled,input:visible:enabled,summary:visible').last();
+      await action.focus();
+      const box=await action.boundingBox();
+      assert.ok(box,label+' missing focused control '+i);
+      const pane=await page.locator('#prefsHolder').boundingBox();
+      assert.ok(box.y>=pane.y-.5&&box.y+box.height<=256.5,label+' focus '+i+' '+JSON.stringify([box,pane]));
+      await page.locator('#settings').focus();
+    }
+    await page.close();
+  }
+  console.log('Compact 320x256 viewport, text spacing and focus passed in EN and RU');
+}
+
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--disable-gpu','--disable-lcd-text']});
   try{
+    await lowHeight(browser);
     await layouts(browser);
+    await comparison(browser);
     await controls(browser);
     await widget(browser);
     await widget(browser,true);

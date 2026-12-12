@@ -26,6 +26,32 @@ Object.assign(t,ru?{
   keyHint:'In Overview, C copies status and R refreshes. In Settings, use 1–5 to switch tabs on either keyboard layout.',
   fitHint:'On the page, the widget fits the available space.',resetHintKey:'Double-click or press Delete to reset.'
 });
+Object.assign(t,ru?{
+  compare:'Сравнивать профили',compareHint:'До 6 профилей в этом сеансе Chrome. Выключи, чтобы удалить сравнение. Данные открытых вкладок продолжат обновляться.',
+  profileError:'Не удалось изменить сравнение профилей',profiles:'Лимиты профилей',work:'Рабочий',personal:'Личный',profile:'Профиль',
+  active:'Выбран',cached:'Снимок',live:'Онлайн',full:'Полный сброс',weeklyReset:'Недельный сброс',fiveHourReset:'5-часовой сброс',speed:'Скорость',noCost:'Расход общего лимита 0',
+  perHour:'п.п./ч',recent:'Темп',average:'Ср.',untilRefresh:'Хватит до сброса',
+  reviewing:'Пока мало данных',flat:'Расхода не видно',check:'Проверь данные в ChatGPT.',
+  depleted:'Лимит исчерпан. Если работа не может ждать, проверь полный сброс до истечения срока.',
+  shortfall:'Лимит может закончиться раньше срока полного сброса. Проверь его в разделе «Использование», когда остаток приблизится к нулю.',
+  refresh:'Лимит обновится сам до истечения срока полного сброса. Сначала дождись обновления.',
+  expiresFirst:'При таком темпе срок полного сброса истечёт раньше, чем понадобится сброс. Проверь планы на ближайшие часы.',
+  review:'Полный сброс скоро истечёт. Проверь срок и остаток перед большой задачей.',
+  resetAdvice:'Совет по сбросу',forecastToggle:'Прогноз расхода и советы по сбросу'
+}:{
+  compare:'Compare profiles',compareHint:'Up to 6 profiles in this Chrome session. Turn off to clear comparisons. Open tabs keep updating.',
+  profileError:'Could not update profile comparison',profiles:'Profile allowances',work:'Work',personal:'Personal',profile:'Profile',
+  active:'Selected',cached:'Cached',live:'Live',full:'Full reset',weeklyReset:'Weekly reset',fiveHourReset:'5-hour reset',speed:'Speed',noCost:'0 shared usage',
+  perHour:'pp/h',recent:'Recent',average:'Avg',untilRefresh:'Lasts to refresh',
+  reviewing:'Collecting data',flat:'No recent use',check:'Check usage in ChatGPT.',
+  depleted:'Limit reached. If work can’t wait, review your full reset before it expires.',
+  shortfall:'You may run out before the full reset expires. Check Usage when the balance gets low.',
+  refresh:'Your allowance should refresh before the full reset expires. Wait for the refresh first.',
+  expiresFirst:'At this pace the full reset will expire before you need it. Check your upcoming workload.',
+  review:'A full reset is expiring. Check the deadline and balance before a large task.',
+  resetAdvice:'Reset advice',forecastToggle:'Burn rate and reset advice'
+});
+
 return t;
 }
 const t=words(false);
@@ -66,6 +92,96 @@ function durationMs(ms){
   return `${d?`${d}${t.days} `:''}${h?`${h}${t.hours} `:''}${m%60}${t.minutes}`;
 }
 function countdown(at){if(!at)return '';const left=at-Date.now();return left<=0?t.awaiting:durationMs(left);}
+// Rates are in percentage points per hour. The ETA is anchored to the
+// observation, so an idle popup does not invent extra available hours.
+function projected(w,state,now=Date.now()){
+  if(!state)return paceSummary(w);
+  if(C.badge(state,now).stale)return null;
+  const pace=C.pacing(w,now);
+  const burn=C.burnRate(w,state.updatedAt,now);
+  if(!pace&&!burn)return null;
+  const base={...pace,status:'steady',text:w.recentRate===0||w.remaining===100?t.flat:t.reviewing};
+  if(!burn)return base;
+  if(burn.source==='empty')return {...base,status:'depleted',text:t.paceDepleted};
+  const ms=burn.endsAt-now;
+  const span=burn.beforeRefresh?ms:w.resetAt-now;
+  const duration=span<3600000?Math.max(1,Math.ceil(span/60000))+t.minutes:
+    new Intl.NumberFormat(language,{maximumFractionDigits:1}).format(span/3600000)+' '+t.hours;
+  const text=!burn.beforeRefresh?t.untilRefresh+' · '+duration:ms<=0?t.check:
+    (ru?'Хватит на ≈':'≈')+duration+(ru?'':' left');
+  const rate=burn.rate<.01?(ru?'<0,01':'<0.01'):new Intl.NumberFormat(language,{maximumFractionDigits:2}).format(burn.rate);
+  return {...base,status:burn.beforeRefresh?'fast':'ahead',text,rate:rate+' '+t.perHour,
+    source:burn.source==='recent'?t.recent:t.average};
+}
+function paceHTML(p,tip=false){
+  if(!p)return '';
+  const rate=p.rate?`<span class="burn-rate" title="${esc(p.source)}">${esc(p.source)} · ${esc(p.rate)}</span>`:'';
+  return `<div class="${tip?'tip-pace':'pace-line'}" data-pace="${p.status}">${esc(p.text)}${rate}</div>`;
+}
+function adviceText(state,cfg={}){
+  if(cfg.showPacing===false)return '';
+  const a=C.advisor(state,Date.now());
+  if(!a)return '';
+  const title=a.kind&&a.reason!=='review'?label({kind:a.kind})+' · ':'';
+  return title+t[a.reason];
+}
+function adviceHTML(state,cfg={}){
+  const text=adviceText(state,cfg);
+  return text?`<p class="reset-advice" role="note" aria-label="${t.resetAdvice}">${esc(text)}</p>`:'';
+}
+function liveClock(at,now=Date.now()){
+  if(at<=now)return t.expired;
+  const total=Math.ceil((at-now)/1000);
+  const pad=x=>String(x).padStart(2,'0');
+  return `${Math.floor(total/3600)}${t.hours} ${pad(Math.floor(total/60)%60)}${t.minutes} ${pad(total%60)}${ru?'с':'s'}`;
+}
+function clockHTML(at,now){
+  return `<span data-clock="${at}" role="timer" aria-live="off">${liveClock(at,now)}</span>`;
+}
+// Update only text while the deadline stays in the same urgency band.
+function tickClocks(root,now=Date.now()){
+  let crossed=false;
+  for(const node of root.querySelectorAll?.('[data-clock]')||[]){
+    const at=Number(node.dataset.clock);
+    const tone=node.closest('[data-expiry]')?.dataset.expiry;
+    if(tone!==C.expiryTone(at,now))crossed=true;
+    const value=liveClock(at,now);
+    if(node.textContent!==value)node.textContent=value;
+  }
+  return crossed;
+}
+function profilesHTML(profiles,cfg={},hasActive=true,now=Date.now()){
+  if(!Array.isArray(profiles)||profiles.length<(hasActive?2:1))return '';
+  const items=profiles.slice(0,6).map(row=>{
+    const state=row.state,usage=state?.usage;
+    if(!usage?.windows?.length)return '';
+    const kind=['personal','work'].includes(row.kind)?row.kind:'profile';
+    const number=Number.isInteger(row.number)&&row.number>1?' '+row.number:'';
+    const title=t[kind]+number;
+    const stale=C.badge(state,now).stale;
+    const connected=row.connected&&!stale;
+    const status=connected?(row.active?t.active:t.live):t.cached;
+    const windows=usage.windows.map(w=>{
+      const m=windowMetric(w,cfg);
+      const due=w.resetAt&&w.resetAt<=now;
+      const val=due?'—':percent(m.value,cfg.decimals);
+      return `<div class="profile-window"><span>${esc(label(w))}</span><b>${esc(val)}</b></div>`;
+    }).join('');
+    const dates=C.fullDeadlines(usage.resets);
+    const unknown=usage.resets?.details?.some(c=>C.fullCredit(c)&&!c.expiresAt);
+    const next=dates.find(at=>at>now)??(unknown?null:dates.at(-1));
+    const tone=C.expiryTone(next,now);
+    const clock=next||unknown?`<div class="profile-reset" data-expiry="${tone}"${next?' title="'+esc(t.expires+' '+dateTime(next))+'"':''}><span>${t.full}</span><strong class="deadline">${['soon','urgent'].includes(tone)?svg('clock'):''}${next?clockHTML(next,now):t.noExpiry}</strong></div>`:'';
+    const when=now-state.updatedAt>=86400000?dateTime(state.updatedAt):shortTime(state.updatedAt);
+    return `<section class="profile" data-active="${row.active?'yes':'no'}" aria-label="${esc(title)}"${row.active?' aria-current="true"':''}>
+      <div class="profile-head"><strong>${esc(title)}</strong><small>${status}</small></div>
+      <div class="profile-windows">${windows}</div>${clock}
+      <small class="profile-checked" title="${esc(dateTime(state.updatedAt))}">${t.checked} ${esc(when)}</small>
+    </section>`;
+  }).join('');
+  return `<div class="profile-grid" role="group" aria-label="${t.profiles} · ${cfg.metric==='used'?t.used:t.remaining}">${items}</div>`;
+}
+
 function paceSummary(w){
   const p=C.pacing(w);if(!p)return null;
   let text='';
@@ -96,15 +212,15 @@ function alertMark(tone){
   const critical=tone==='danger'||tone==='critical';
   return `<span class="alert-mark" role="img" aria-label="${critical?t.critical:t.low}" title="${critical?t.critical:t.low}">${critical?'!!':'!'}</span>`;
 }
-function meters(usage,cfg={}){
+function meters(usage,cfg={},state=null){
   const dual=usage.windows.length===2,decimals=cfg?.decimals??1,showPace=cfg?.showPacing!==false;
   const cards=usage.windows.map((w,i)=>{
     const m=windowMetric(w,cfg);
     const rawTone=cfg.adaptiveColors===false?'normal':C.limitTone(w.remaining,cfg),tone=rawTone==='critical'?'danger':rawTone==='warning'?'warning':'normal';
-    const chip=shortTag(w),pace=showPace?paceSummary(w):null;
+    const chip=shortTag(w),pace=showPace?projected(w,state):null;
     const markLeft=pace?(m.usedMode?Math.round((100-pace.timeRemainingPercent)*10)/10:pace.timeRemainingPercent):0;
-    const mark=pace?`<div class="pace-mark" style="left:${markLeft}%" aria-hidden="true"></div>`:'';
-    return `<section class="quota ${i?'secondary':'primary'}${dual?' compact-card':''}" data-tone="${tone}"><div class="quota-line"><span class="quota-name">${esc(label(w))}${alertMark(tone)}</span>${dual&&chip?`<span class="quota-chip">${esc(chip)}</span>`:''}${dual?'':`<div class="quota-value"><strong>${esc(percent(m.value,decimals))}</strong><small>${m.unitText}</small></div>`}</div>${dual?`<div class="quota-value"><strong>${esc(percent(m.value,decimals))}</strong><small>${m.unitText}</small></div>`:''}<div class="track" role="meter" aria-label="${esc(label(w)+' '+m.unitText)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${m.value}"><div class="fill ${tone==='normal'?'':tone}" style="width:${m.value}%"></div>${mark}</div><div class="reset"><span>${dual?t.reset:t.resetsIn}</span><strong>${esc(countdown(w.resetAt)||'—')}</strong></div>${w.resetAt?`<div class="reset-date">${timeHTML(w.resetAt)}</div>`:''}${pace?`<div class="pace-line" data-pace="${pace.status}">${esc(pace.text)}</div>`:''}</section>`;
+    const mark=Number.isFinite(markLeft)&&pace?`<div class="pace-mark" style="left:${markLeft}%" aria-hidden="true"></div>`:'';
+    return `<section class="quota ${i?'secondary':'primary'}${dual?' compact-card':''}" data-tone="${tone}"><div class="quota-line"><span class="quota-name">${esc(label(w))}${alertMark(tone)}</span>${dual&&chip?`<span class="quota-chip">${esc(chip)}</span>`:''}${dual?'':`<div class="quota-value"><strong>${esc(percent(m.value,decimals))}</strong><small>${m.unitText}</small></div>`}</div>${dual?`<div class="quota-value"><strong>${esc(percent(m.value,decimals))}</strong><small>${m.unitText}</small></div>`:''}<div class="track" role="meter" aria-label="${esc(label(w)+' '+m.unitText)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${m.value}"><div class="fill ${tone==='normal'?'':tone}" style="width:${m.value}%"></div>${mark}</div><div class="reset"><span>${dual?t.reset:t.resetsIn}</span><strong>${esc(countdown(w.resetAt)||'—')}</strong></div>${w.resetAt?`<div class="reset-date">${timeHTML(w.resetAt)}</div>`:''}${paceHTML(pace)}</section>`;
   }).join('');
   return dual?`<div class="quota-grid">${cards}</div>`:cards;
 }
@@ -137,7 +253,7 @@ function diameterPrefControl(){
   const d=C.NUMERIC_SPECS.diameter;
   return `<div class="slider-field"><div class="slider-head"><label for="diameterPrefNumber">${t.circleSize}</label><span class="slider-right"><span class="extended-badge" id="diameterPrefRange_ext" hidden>${t.extended}</span><span class="number-control"><input id="diameterPrefNumber" type="number" step="1" inputmode="numeric" aria-label="${esc(t.circleSize)}"><span>px</span></span><button type="button" class="reset-chip" id="reset_diameterPref" aria-label="${esc(resetTitle(t.circleSize,d.default,'px'))}" title="${esc(resetTitle(t.circleSize,d.default,'px'))}">${svg('reset')}</button></span></div><input id="diameterPrefRange" class="field-range" type="range" min="${d.rail[0]}" max="${d.rail[1]}" step="1" aria-label="${esc(t.circleSize)}" title="${esc(sliderHint(d.default,'px'))}"></div>`;
 }
-function toggleControl(key){return `<label class="check-row">${t[key]}<input id="${key}" type="checkbox" role="switch"></label>`;}
+function toggleControl(key){return `<label class="check-row">${key==='showPacing'?t.forecastToggle:t[key]}<input id="${key}" type="checkbox" role="switch"></label>`;}
 function radioControl(key,labelText,options,extraClass=''){
   return `<div class="control-block"><span class="control-label" id="${key}Label">${labelText}</span><div id="${key}" class="segments ${extraClass}" role="radiogroup" aria-labelledby="${key}Label">${options.map(([val,text,styleAttr])=>`<button type="button" role="radio" id="${key}_${val}" data-group="${key}" data-value="${val}" aria-checked="false"${styleAttr?` style="${styleAttr}"`:''}>${text}</button>`).join('')}</div></div>`;
 }
@@ -152,7 +268,8 @@ function controls({mode=true}={}){
     ${mode?`<div id="mode" class="segments mode" role="radiogroup" aria-label="${t.display}"><button type="button" role="radio" id="modePanel" aria-checked="false">${t.panel}</button><button type="button" role="radio" id="modeCompact" aria-checked="false">${t.compact}</button><button type="button" role="radio" id="modeIcon" aria-checked="false">${t.iconOnly}</button></div>`:''}
     <nav class="settings-nav" role="tablist" aria-label="${t.settings}">${settingsSections.map(([id,,key],i)=>`<button type="button" id="pref_${id}" role="tab" aria-controls="${id}" aria-keyshortcuts="${i+1}">${t[key]}</button>`).join('')}</nav>
     <div id="appearancePreview" class="appearance-preview" hidden></div>
-    ${section('generalGroup',t.general,`${radioControl('language',t.language,[['en','English'],['ru','Русский'],['system',t.browserLanguage]])}${radioControl('theme',t.theme,[['dark',t.dark],['light',t.light],['system',t.system]])}${radioControl('position',t.position,[['left',t.left],['right',t.right]])}${radioControl('badgeSource',t.badgeSource,[['weekly',t.badgeWeekly],['fiveHour',t.badgeFiveHour],['lowest',t.badgeLowest]])}<p class="note micro-hint">${t.badgeSourceHint}</p><div class="field-group slider-stack">${numberControl('interval')}</div><button type="button" id="dock" class="text-button">${svg('dock')}${t.dock}</button><div class="field-group"><h3>${t.shortcuts}</h3><p class="note">${t.keyHint}</p><p class="note">${t.speedHint}</p></div>`)}
+    ${section('generalGroup',t.general,`${radioControl('language',t.language,[['en','English'],['ru','Русский'],['system',t.browserLanguage]])}${radioControl('theme',t.theme,[['dark',t.dark],['light',t.light],['system',t.system]])}${radioControl('position',t.position,[['left',t.left],['right',t.right]])}${radioControl('badgeSource',t.badgeSource,[['weekly',t.badgeWeekly],['fiveHour',t.badgeFiveHour],['lowest',t.badgeLowest]])}<p class="note micro-hint">${t.badgeSourceHint}</p>
+      <div class="profile-options"><label class="check-row">${t.compare}<input type="checkbox" role="switch" id="compareProfiles" aria-describedby="compareHint" disabled></label><p class="note" id="compareHint">${t.compareHint}</p></div><div class="field-group slider-stack">${numberControl('interval')}</div><button type="button" id="dock" class="text-button">${svg('dock')}${t.dock}</button><div class="field-group"><h3>${t.shortcuts}</h3><p class="note">${t.keyHint}</p><p class="note">${t.speedHint}</p></div>`)}
     ${section('geometryGroup',t.geometry,`<div class="slider-stack">${diameterPrefControl()}${numberControl('ringWidth')}${numberControl('numberScale')}</div><p class="note micro-hint">${t.resetHintKey} ${t.fitHint}</p><div class="field-group">${radioControl('fontWeight',t.fontWeight,[[400,t.regular,'font-weight:400'],[500,t.medium,'font-weight:500'],[600,t.semibold,'font-weight:600'],[700,t.bold,'font-weight:700']],'compact-segments')}<div class="settings-split">${radioControl('decimals',t.decimals,[['0','0'],['1','1'],['2','2']])}${radioControl('widgetLayout',t.widgetLayout,[['row',t.layoutRow],['column',t.layoutColumn]])}</div>${radioControl('metric',t.displayMetric,[['remaining',t.metricRemaining],['used',t.metricUsed]])}</div><div class="field-group">${toggleControl('showFiveHour')}${toggleControl('showPeriodTags')}${toggleControl('showPacing')}</div><div class="field-group">${toggleControl('roundCaps')}${toggleControl('track')}${colorControl('track')}${toggleControl('shadow')}${numberControl('backgroundOpacity')}</div>`)}
     ${section('colorsGroup',t.colors,`<div class="preset-bar"><div class="segments presets" role="group" aria-label="${t.presets}"><button type="button" id="presetDark" aria-pressed="false">ChatGPT Dark</button><button type="button" id="presetLight" aria-pressed="false">${t.light}</button></div><span id="colorCustomBadge" class="custom-badge" hidden>${t.customPreset}</span></div><p class="note micro-hint">${t.monoHint}</p>${colorGroup(t.widget,['percent','ring','background','pill','pillText'])}${colorGroup(t.tooltip,['tooltip','tooltipText','tooltipBorder'])}${colorGroup(t.alerts,['warning','critical'])}${toggleControl('adaptiveColors')}<div class="slider-stack">${numberControl('warningAt')}${numberControl('criticalAt')}</div>${colorEditor()}<button type="button" class="text-button" id="resetColors">${t.resetColors}</button><p id="contrastHint" class="note contrast-hint" role="status"></p>`)}
     ${section('tooltipGroup',t.tooltip,`${toggleControl('tooltip')}<div class="slider-stack">${numberControl('tooltipFontSize')}${numberControl('tooltipWidth')}${numberControl('tooltipDelay')}</div><p class="note">${t.hoverHint}</p>`)}
@@ -226,27 +343,27 @@ function modelLabel(usage){
 function poolHTML(usage,compact=false){
   if(!usage)return '';
   const {model,speed}=C.modelInfo(usage);
-  const modelRow=model||speed?`<div class="model-row">${model?`<strong>${model}</strong>`:''}${speed?`<span class="speed-chip">${speed==='fast'?svg('bolt'):''}${speedLabel(speed)}</span>`:''}</div>`:'';
-  return `<div class="pool-context${compact?' compact-context':''}">${modelRow}<span>${t.note}</span></div>`;
+  const modelRow=model===C.INSTANT?`<div class="model-row"><strong>Instant</strong><span class="speed-chip">${t.noCost}</span></div>`:model||speed?`<div class="model-row">${model?`<strong>${model}</strong>`:''}${speed?`<span class="speed-chip">${speed==='fast'?svg('bolt'):''}${speedLabel(speed)}${speed==='fast'?' · '+t.speed:''}</span>`:''}</div>`:'';
+  return `<div class="pool-context${compact?' compact-context':''}">${modelRow}<span>${model===C.INSTANT?(ru?'Лимиты Work / Codex / Excel показаны отдельно.':'Work / Codex / Excel limits are shown separately.'):t.note}</span></div>`;
 }
 function formatStatusSummary(state={},cfg={}){
   const usage=state?.usage;if(!usage?.windows?.length)return '';
   const info=C.badge(state,Date.now(),cfg),decimals=cfg?.decimals??1,showPace=cfg?.showPacing!==false;
   const head=`Limit Live · ${C.POOL}${usage.plan?' ('+usage.plan+')':''}${info.stale?' · '+t.stale:''}`;
   const rows=usage.windows.map(w=>{
-    const m=windowMetric(w,cfg),reset=countdown(w.resetAt),pace=showPace?paceSummary(w):null;
-    return `${label(w)}: ${percent(m.value,decimals)} ${m.unitText}${reset?' · '+(reset===t.awaiting?reset:t.resetsIn+' '+reset):''}${pace?' · '+pace.text:''}`;
+    const m=windowMetric(w,cfg),reset=countdown(w.resetAt),pace=showPace?projected(w,state):null;
+    return `${label(w)}: ${percent(m.value,decimals)} ${m.unitText}${reset?' · '+(reset===t.awaiting?reset:t.resetsIn+' '+reset):''}${pace?' · '+pace.text+(pace.rate?' · '+pace.source+' '+pace.rate:''):''}`;
   });
   const r=usage.resets;
   if(r){
     rows.push(`${t.bankedResets}: ${r.available}`);
-    if(r.available>0)for(const credit of resetGroups(r)){
+    if(r.available>0)for(const credit of resetGroups(r,usage)){
       const at=credit.expiresAt;
       const deadline=at?`${t.expires} ${dateTime(at)} · ${at<=Date.now()?t.expired:t.expiresIn+' '+countdown(at)}`:t.noExpiry;
       rows.push(`${credit.title}${credit.count>1?' ×'+credit.count:''} · ${deadline}`);
     }
   }
-  return [head,modelLabel(usage),t.note,...rows].filter(Boolean).join('\n');
+  return [head,modelLabel(usage),t.note,...rows,adviceText(state,cfg)].filter(Boolean).join('\n');
 }
 function orbModel(state={},cfg={}){return windowModel(C.selectWindows(state).primary,state,cfg);}
 function secondaryOrbModel(state={},cfg={}){
@@ -268,30 +385,36 @@ function shortTime(at){
   return formatter.format(at);
 }
 function timeHTML(at){return `<time datetime="${new Date(at).toISOString()}">${esc(dateTime(at))}</time>`;}
-function resetTitleFor(c){
+function resetTitleFor(c,usage){
   const title=typeof c.title==='string'?c.title.trim():'';
-  const fullName=/^(?:full (?:usage |rate limit )?reset|полный сброс)(?:\s*\((?:weekly|week|неделя)\s*\+\s*5\s*(?:h|hr|hours?|ч)\))?$/i.test(title);
-  return fullName||(!title&&c.full)?t.fullReset:(title||t.usageReset);
+  const full=title?C.fullCredit({title}):c.full;
+  if(!full){
+    if(title==='Weekly reset')return t.weeklyReset;
+    if(title==='5-hour reset')return t.fiveHourReset;
+    if(title==='Usage reset')return t.usageReset;
+    return title||t.usageReset;
+  }
+  return usage&&!C.selectWindows({usage}).secondary?t.full:t.fullReset;
 }
-function resetGroups(resets){
+function resetGroups(resets,usage){
   const groups=new Map();
   for(const c of resets?.detailsKnown&&Array.isArray(resets.details)?resets.details:[]){
-    const title=resetTitleFor(c),expiresAt=Number.isFinite(c.expiresAt)&&C.expiryTone(c.expiresAt)!=='unknown'?c.expiresAt:null;
+    const title=resetTitleFor(c,usage),expiresAt=Number.isFinite(c.expiresAt)&&C.expiryTone(c.expiresAt)!=='unknown'?c.expiresAt:null;
     const key=JSON.stringify([title,expiresAt]);
     if(groups.has(key))groups.get(key).count++;
     else groups.set(key,{title,expiresAt,count:1});
   }
   return [...groups.values()].sort((a,b)=>(a.expiresAt??Infinity)-(b.expiresAt??Infinity));
 }
-function resetCards(resets,compact=false){
-  const groups=resetGroups(resets),note=compact?'tip-note':'banked-note';
+function resetCards(resets,compact=false,usage){
+  const groups=resetGroups(resets,usage),note=compact?'tip-note':'banked-note';
   if(!groups.length)return `<p class="${note}">${t.detailsUnavailable}</p>`;
   const now=Date.now();
   const items=groups.map(c=>{
     const at=c.expiresAt,tone=C.expiryTone(at,now);
     const title=`${esc(c.title)}${c.count>1?` <span class="reset-multiple">×${c.count}</span>`:''}`;
     const remaining=tone==='expired'?t.expired:at?`${t.expiresIn} ${durationMs(at-now)}`:t.noExpiry;
-    const expiry=`<small class="reset-expiry" data-tone="${tone}"><span class="deadline">${tone==='urgent'||tone==='soon'?svg('clock'):''}${esc(remaining)}</span>${at?`<span class="use-by">${t.expires} ${timeHTML(at)}</span>`:''}</small>`;
+    const expiry=`<small class="reset-expiry" data-tone="${tone}"><span class="deadline">${tone==='urgent'||tone==='soon'?svg('clock'):''}${compact||!at||tone==='expired'?esc(remaining):t.expiresIn+' '+clockHTML(at,now)}</span>${at?`<span class="use-by">${t.expires} ${timeHTML(at)}</span>`:''}</small>`;
     const body=`<span><strong>${title}</strong>${expiry}</span>`;
     const card=compact?`<div class="tip-credit">${body}</div>`:`<a class="reset-credit" href="${usageURL}" target="_blank" rel="noreferrer noopener" title="${esc(t.resetHint)}">${body}${svg('arrow')}</a>`;
     return `<li data-expiry="${tone}">${card}</li>`;
@@ -299,17 +422,17 @@ function resetCards(resets,compact=false){
   return `<ul class="${compact?'tip-credits':'banked-list'}">${items}</ul>${resets.details.length<resets.available?`<p class="${note}">${t.moreResetDetails}</p>`:''}`;
 }
 function lastResetHTML(){return `<div class="reset-history"><span title="${esc(t.lastResetHint)}">${t.lastReset}</span><span>${t.notProvided}</span></div>`;}
-function resetsHTML(resets,stale=false){
-  return `<section class="banked-resets"><div class="banked-heading"><span class="banked-title">${t.bankedResets}<strong class="banked-count" data-stale="${stale?'yes':'no'}">${resets?resets.available:'—'}</strong></span><a class="usage-button" href="${usageURL}" target="_blank" rel="noreferrer noopener" title="${esc(t.resetHint)}">${t.openUsage}${svg('arrow')}</a></div>${!resets?`<p class="banked-note">${t.resetUnknown}</p>`:resets.available===0?`<p class="banked-note">${t.noResets}</p>`:`${stale?`<p class="banked-note">${t.stale}</p>`:''}${resetCards(resets)}`}<details class="reset-help"><summary>${t.resetHelp}</summary>${lastResetHTML()}<p class="banked-note">${t.speedHint}</p><p class="banked-note reset-route">${t.usageFallback}</p><p class="banked-note reset-history-hint">${t.historyRoute}</p></details></section>`;
+function resetsHTML(resets,stale=false,state=null,cfg={}){
+  return `<section class="banked-resets"><div class="banked-heading"><span class="banked-title">${t.bankedResets}<strong class="banked-count" data-stale="${stale?'yes':'no'}">${resets?resets.available:'—'}</strong></span><a class="usage-button" href="${usageURL}" target="_blank" rel="noreferrer noopener" title="${esc(t.resetHint)}">${t.openUsage}${svg('arrow')}</a></div>${!resets?`<p class="banked-note">${t.resetUnknown}</p>`:resets.available===0?`<p class="banked-note">${t.noResets}</p>`:`${stale?`<p class="banked-note">${t.stale}</p>`:''}${resetCards(resets,false,state?.usage)}${adviceHTML(state,cfg)}`}<details class="reset-help"><summary>${t.resetHelp}</summary>${lastResetHTML()}<p class="banked-note">${t.speedHint}</p><p class="banked-note reset-route">${t.usageFallback}</p><p class="banked-note reset-history-hint">${t.historyRoute}</p></details></section>`;
 }
 function tooltipHTML(state={},cfg={}){
   const usage=state.usage,info=C.badge(state,Date.now(),cfg),adaptive=cfg?.adaptiveColors!==false,decimals=cfg?.decimals??1,showPace=cfg?.showPacing!==false;
   return `<div class="tip-heading"><strong>${C.POOL}</strong><span>${esc(usage?.plan||'')}</span></div>${poolHTML(usage,true)}${usage?usage.windows.map(w=>{
-    const m=windowMetric(w,cfg),rawTone=C.limitTone(w.remaining,cfg),tone=adaptive?rawTone:'normal',chip=shortTag(w),pace=showPace?paceSummary(w):null;
+    const m=windowMetric(w,cfg),rawTone=C.limitTone(w.remaining,cfg),tone=adaptive?rawTone:'normal',chip=shortTag(w),pace=showPace?projected(w,state):null;
     const markLeft=pace?(m.usedMode?Math.round((100-pace.timeRemainingPercent)*10)/10:pace.timeRemainingPercent):0;
-    const mark=pace?`<div class="pace-mark" style="left:${markLeft}%" aria-hidden="true"></div>`:'';
-    return `<section class="tip-window" data-tone="${tone}"><div class="tip-line"><span class="tip-name">${esc(label(w))}${alertMark(tone)}${chip?`<span class="tip-chip">${esc(chip)}</span>`:''}</span><strong>${esc(percent(m.value,decimals))} <small>${m.unitText}</small></strong></div><div class="tip-bar" aria-hidden="true"><div class="tip-bar-fill" style="width:${m.value}%"></div>${mark}</div><div class="tip-reset"><span>${t.resetsIn}</span><strong>${esc(countdown(w.resetAt)||'—')}</strong></div>${w.resetAt?`<div class="tip-date">${timeHTML(w.resetAt)}</div>`:''}${pace?`<div class="tip-pace" data-pace="${pace.status}">${esc(pace.text)}</div>`:''}</section>`;
-  }).join(''):`<p class="tip-empty">${esc(t[state.status]||t.empty)}</p>`}${usage?`<section class="tip-resets"><div class="tip-banked"><span>${t.bankedResets}</span><strong>${usage.resets?usage.resets.available:'—'}</strong></div>${!usage.resets?`<p class="tip-note">${t.resetUnknown}</p>`:usage.resets.available>0?resetCards(usage.resets,true):`<p class="tip-note">${t.noResets}</p>`}</section>`:''}${state.error?`<p class="tip-empty">${esc(state.error)}</p>`:''}<div class="tip-footer" data-stale="${info.stale?'yes':'no'}"><span class="tip-status">${esc(usage?(info.stale?t.stale:t.fresh):t[state.status]||t.empty)}</span><div class="tip-footer-right"><time>${state.updatedAt?esc(t.checked+' '+shortTime(state.updatedAt)):''}</time>${usage?`<a class="tip-usage" href="${usageURL}" target="_blank" rel="noreferrer noopener">${t.openUsage}${svg('arrow')}</a>`:''}</div></div>`;
+    const mark=Number.isFinite(markLeft)&&pace?`<div class="pace-mark" style="left:${markLeft}%" aria-hidden="true"></div>`:'';
+    return `<section class="tip-window" data-tone="${tone}"><div class="tip-line"><span class="tip-name">${esc(label(w))}${alertMark(tone)}${chip?`<span class="tip-chip">${esc(chip)}</span>`:''}</span><strong>${esc(percent(m.value,decimals))} <small>${m.unitText}</small></strong></div><div class="tip-bar" aria-hidden="true"><div class="tip-bar-fill" style="width:${m.value}%"></div>${mark}</div><div class="tip-reset"><span>${t.resetsIn}</span><strong>${esc(countdown(w.resetAt)||'—')}</strong></div>${w.resetAt?`<div class="tip-date">${timeHTML(w.resetAt)}</div>`:''}${paceHTML(pace,true)}</section>`;
+  }).join(''):`<p class="tip-empty">${esc(t[state.status]||t.empty)}</p>`}${usage?`<section class="tip-resets"><div class="tip-banked"><span>${t.bankedResets}</span><strong>${usage.resets?usage.resets.available:'—'}</strong></div>${!usage.resets?`<p class="tip-note">${t.resetUnknown}</p>`:usage.resets.available>0?resetCards(usage.resets,true,usage)+adviceHTML(state,cfg):`<p class="tip-note">${t.noResets}</p>`}</section>`:''}${state.error?`<p class="tip-empty">${esc(state.error)}</p>`:''}<div class="tip-footer" data-stale="${info.stale?'yes':'no'}"><span class="tip-status">${esc(usage?(info.stale?t.stale:t.fresh):t[state.status]||t.empty)}</span><div class="tip-footer-right"><time>${state.updatedAt?esc(t.checked+' '+shortTime(state.updatedAt)):''}</time>${usage?`<a class="tip-usage" href="${usageURL}" target="_blank" rel="noreferrer noopener">${t.openUsage}${svg('arrow')}</a>`:''}</div></div>`;
 }
 const styles=`
 :host{all:initial}
@@ -459,6 +582,43 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media(forced-colors:active){.orb,.pill-shell,.orb-tooltip,.quota,.number-control,.color-control .hex,.action-button{border:1px solid CanvasText}.segments button[aria-checked=true],.popup-tabs button[aria-selected=true],.settings-nav button[aria-selected=true],.color-swatch[aria-expanded=true]{outline:2px solid Highlight;outline-offset:-2px}}
+.profile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 11px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.profile{min-width:0;display:flex;flex-direction:column;gap:6px;padding:9px 10px;border:1px solid var(--line-strong);border-radius:11px;background:var(--panel)}
+.profile[data-active=yes]{border-color:var(--border-control)}
+.profile-head,.profile-window{display:flex;align-items:baseline;gap:2px 6px;flex-wrap:wrap;justify-content:space-between}
+.profile-head strong{font-size:14px;letter-spacing:-.01em}
+.profile-head small,.profile-checked,.profile-window span,.profile-reset>span{font-size:12px;color:var(--muted)}
+.profile[data-active=yes] .profile-head small{color:var(--text);font-weight:600}
+.profile-windows{display:grid;min-width:0;gap:1px}
+.profile-window b{font-size:14px;line-height:1.35;font-weight:600}
+.profile-reset{padding-top:5px;border-top:1px solid var(--line);margin-top:auto}
+.profile-reset .deadline{width:fit-content;font-weight:550;line-height:1.5;font-size:12px;max-width:100%;margin:1px 0}
+.profile-reset[data-expiry=soon] .deadline{box-shadow:inset 0 0 0 1px var(--border-control);border-radius:5px;padding:2px 5px}
+.profile-reset [data-clock]{min-width:0}
+.profile-checked{margin-top:auto}
+.profile-reset+.profile-checked{margin-top:0}
+.reset-advice{margin:6px 0 4px;line-height:1.4;font-size:13px;font-weight:500;overflow-wrap:anywhere}
+.orb-tooltip .reset-advice{font-size:max(12px,.9em)}
+.burn-rate{display:block;color:var(--muted);font-weight:400;font-variant-numeric:tabular-nums}
+.tip-pace .burn-rate{color:inherit;display:inline}
+.tip-pace .burn-rate:before{content:" · "}
+.profile-options{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}
+.profile-options .note{margin:3px 0}
+[role=timer]{font-variant-numeric:tabular-nums;min-width:0}
+.speed-chip{font-size:12px}
+#overview{scroll-padding-top:6px}
+@media(max-width:339px){
+  .profile-grid{gap:6px}
+  .profile{padding:8px}
+  .profile-reset .deadline{font-size:12px;gap:3px}
+}
+@media(max-width:279px){
+  .profile-grid,.quota-grid{grid-template-columns:minmax(0,1fr)}
+}
+@media(forced-colors:active){
+  .profile[data-active=yes],.profile-reset[data-expiry=urgent] .deadline{outline:2px solid Highlight}
+}
+
 `;
 function setRail(range,key,val,cfg){
   const spec=C.NUMERIC_SPECS[key];
@@ -547,5 +707,5 @@ function setControls(root,cfg,getEl){
     }
   }
 }
-globalThis.LimitLiveUI={settingsSections,previewHTML,orbModel,secondaryOrbModel,miniMetrics,ringToneColor,shortTag,sizeControl,colorSamples,colorLabel,poolHTML,modelLabel,formatStatusSummary,effectiveColors,paintColors,animateValue,setRail,displayNumber,resetsHTML,tooltipHTML,numericControls,toggles,radioGroups,t,get ru(){return ru},get language(){return language},setLanguage,usageURL,esc,svg,percent,label,countdown,dateTime,shortTime,meters,controls,styles,setControls};
+globalThis.LimitLiveUI={projected,adviceText,tickClocks,profilesHTML,liveClock,settingsSections,previewHTML,orbModel,secondaryOrbModel,miniMetrics,ringToneColor,shortTag,sizeControl,colorSamples,colorLabel,poolHTML,modelLabel,formatStatusSummary,effectiveColors,paintColors,animateValue,setRail,displayNumber,resetsHTML,tooltipHTML,numericControls,toggles,radioGroups,t,get ru(){return ru},get language(){return language},setLanguage,usageURL,esc,svg,percent,label,countdown,dateTime,shortTime,meters,controls,styles,setControls};
 })();

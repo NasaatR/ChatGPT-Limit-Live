@@ -182,3 +182,125 @@ test('popup disables Refresh when no ChatGPT tab is tracked and never starts ref
   for(let i=0;i<8;i++)await new Promise(r=>setImmediate(r));
   assert.equal(intervalsStarted,0);
 });
+
+const overview=(w,activeTabId)=>w.send({type:'limit-live-overview',activeTabId},null);
+const digest=i=>i.toString(16).padStart(64,'0');
+const report=(w,id,key,state,incognito=false)=>w.send({
+  type:'limit-live-snapshot',state,foreground:true,profileKey:key
+},{id:'ext',frameId:0,tab:{id,incognito,url:'https://chatgpt.com/'},url:'https://chatgpt.com/'});
+const comparison=(w,enabled)=>w.send({type:'limit-live-compare',enabled},null);
+function personal(w,p=82){
+  const s=snap(p,w.now());
+  s.usage.plan='plus';
+  s.usage.windows.push({kind:'fiveHour',seconds:18000,remaining:13,resetAt:w.now()+7200000});
+  s.usage.resets={available:1,detailsKnown:true,details:[{title:'Full reset',expiresAt:w.now()+3600000}]};
+  return s;
+}
+test('verified Personal and Work slots survive a same-tab switch and worker suspend with separate reset details',async()=>{
+  const w=makeWorker();
+  await report(w,1,digest(1),personal(w));
+  await report(w,1,null,{status:'switching'});
+  assert.equal((await overview(w)).profiles.length,0);
+  await report(w,1,digest(2),snap(46,w.now()));
+  const live=await overview(w);
+  assert.equal(live.profiles.length,2);
+  const [a,b]=live.profiles;
+  assert.deepEqual([a.kind,a.connected,a.active,a.state.usage.windows.length,a.state.usage.resets.available],
+      ['personal',false,false,2,1]);
+  assert.deepEqual([b.kind,b.connected,b.active,b.state.usage.windows.length,b.state.usage.resets],
+      ['work',true,true,1,null]);
+  assert.equal(live.state.usage.windows[0].remaining,46);
+  w.events.removed(1);await w.settle();
+  const restored=makeWorker({saved:w.session});
+  const cached=await overview(restored);
+  assert.equal(cached.state,null);
+  assert.equal(cached.profiles.length,2);
+  assert.ok(cached.profiles.every(p=>!p.connected&&!p.active));
+  restored.advance(48*3600000-1);
+  assert.equal((await overview(restored)).profiles.length,2);
+  restored.advance(1);
+  restored.events.alarm({name:'limit-live-freshness'});await restored.settle();
+  assert.equal(restored.session.limitLiveToolbar.profiles.length,0);
+  assert.equal((await overview(restored)).profiles.length,0);
+});
+test('parallel tabs select by ID and coalesce the same verified account, ignoring older responses',async()=>{
+  const w=makeWorker(),first=snap(55,w.now());
+  await report(w,1,digest(1),first);
+  w.advance(1000);
+  await Promise.all([report(w,2,digest(1),snap(22,w.now())),report(w,3,digest(2),personal(w))]);
+  await report(w,2,digest(1),first);
+  for(const id of [1,2]){
+    const data=await overview(w,id);
+    assert.equal(data.profiles.length,2);
+    assert.equal(data.state.usage.windows[0].remaining,22);
+    assert.equal(data.profiles.find(p=>p.active).kind,'work');
+  }
+  assert.equal((await overview(w,3)).state.usage.windows.length,2);
+});
+test('comparison slots drop arbitrary plan names, credentials and grant identifiers on write and never return hashes',async()=>{
+  const w=makeWorker(),s=personal(w);
+  Object.assign(s.usage,{plan:'hidden@example.invalid',email:'secret',accessToken:'secret',displayName:'secret',
+    additional:[{name:'PRIVATE PLAN',windows:s.usage.windows}]});
+  Object.assign(s.usage.resets.details[0],{id:'secret-credit',title:'Private Office'});
+  await report(w,1,digest(8),s);
+  const data=await overview(w);
+  assert.equal(data.profiles[0].kind,'profile');
+  assert.doesNotMatch(JSON.stringify([data,w.session,w.titles]),/private|@|secret|accessToken|displayName|email/i);
+  assert.doesNotMatch(JSON.stringify(data),/[a-f0-9]{64}|profileKey/);
+  assert.equal(w.session.limitLiveToolbar.profiles[0].state.usage.additional.length,0);
+  await report(w,2,'hidden@example.invalid',s);
+  assert.equal((await overview(w,2)).profiles.length,0);
+  assert.doesNotMatch(JSON.stringify(w.session),/hidden@/);
+});
+test('comparison clear is popup-only, validates booleans, survives suspend and does not freeze normal tab updates',async()=>{
+  const w=makeWorker();
+  await report(w,1,digest(1),personal(w));
+  await report(w,1,digest(2),snap(46,w.now()));
+  assert.equal(await w.send({type:'limit-live-compare',enabled:false}),null);
+  assert.equal((await comparison(w,'false')).ok,false);
+  assert.equal((await overview(w)).profiles.length,2);
+  assert.equal((await comparison(w,false)).profiles.length,0);
+  const resumed=makeWorker({saved:w.session});
+  resumed.advance(1000);
+  await report(resumed,1,digest(2),snap(45,resumed.now()));
+  const data=await overview(resumed);
+  assert.equal(data.remember,false);assert.equal(data.profiles.length,0);
+  assert.equal(data.state.usage.windows[0].remaining,45);
+  assert.equal((await comparison(resumed,true)).profiles.length,1);
+});
+test('incognito reports never enter regular storage and cannot retrieve normal profiles',async()=>{
+  const w=makeWorker();
+  await report(w,1,digest(1),personal(w));
+  const before=JSON.stringify(w.session);
+  await report(w,7,digest(7),snap(11,w.now()),true);
+  assert.equal(JSON.stringify(w.session),before);
+  const data=await w.send({type:'limit-live-overview',incognito:true,activeTabId:7},null);
+  assert.equal(data.state,null);assert.equal(data.remember,false);
+  assert.equal(data.profiles.length,0);
+  assert.equal((await overview(w)).profiles.length,1);
+});
+test('six-profile cap evicts the oldest reading, labels same-plan slots and expires signed-out comparisons',async()=>{
+  const w=makeWorker();
+  for(let i=1;i<=8;i++){
+    w.advance(1000);await report(w,1,digest(i),snap(i,w.now()));
+  }
+  const {profiles}=await overview(w);
+  assert.equal(profiles.length,6);
+  assert.deepEqual(Array.from(profiles,p=>p.number),[1,2,3,4,5,6]);
+  assert.deepEqual(Array.from(profiles,p=>p.state.usage.windows[0].remaining),[3,4,5,6,7,8]);
+  await report(w,1,null,{status:'signedOut'});
+  assert.equal(w.session.limitLiveToolbar.profiles.length,0);
+  w.events.removed(1);await w.settle();
+  assert.equal((await overview(w)).profiles.length,0);
+});
+test('offline active reading is marked disconnected and never replaces an accepted current reading',async()=>{
+  const w=makeWorker();
+  await report(w,1,digest(1),personal(w));
+  await report(w,1,digest(2),snap(30,w.now()));
+  await report(w,1,digest(2),{...snap(30,w.now()),status:'offline'});
+  const data=await overview(w);
+  const active=data.profiles.find(p=>p.active);
+  assert.equal(active.connected,false);
+  assert.equal(active.state.status,'offline');
+  assert.equal(w.session.limitLiveToolbar.profiles[1].state.status,'current');
+});

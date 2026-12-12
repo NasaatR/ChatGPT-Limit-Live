@@ -26,14 +26,17 @@ function resetCredits(raw){
   const details=[];
   for(const c of detailsKnown&&available?items.slice(0,100):[]){
     if(!record(c)||token(c.status)!=='available')continue;
-    const title=plain(c.title),type=token(c.reset_type??c.type);
-    const full=['full','full_reset','weekly_and_five_hour','weekly_and_5h','weekly_5h','codex_rate_limits'].includes(type);
-    const expiresAt=timestamp(c.use_by)??timestamp(c.use_by_at)??timestamp(c.expires_at);
+    const type=token(c.reset_type??c.type);
+    const weekly=['week','weekly','weekly_reset','weekly_only'].includes(type);
+    const short=['five_hour','5h','five_hour_reset','5h_only'].includes(type);
+    const title=weekly?'Weekly reset':short?'5-hour reset':plain(c.title);
+    const full=['full','full_reset','weekly_and_five_hour','weekly_and_5h','weekly_5h','weekly_and_5_hour','full_rate_limit_reset','codex_rate_limits'].includes(type);
+    const expiresAt=timestamp(c.use_by)??timestamp(c.use_by_at)??timestamp(c.use_by_timestamp)??timestamp(c.expires_at);
     details.push({title,expiresAt,...(full?{full:true}:{})});
   }
   // Keep the nearest deadlines even if a large response is out of order.
-  if(details.length>20)details.sort((a,b)=>(a.expiresAt??Infinity)-(b.expiresAt??Infinity));
-  return {available,detailsKnown,details:details.slice(0,20)};
+  if(details.length>Math.min(20,available))details.sort((a,b)=>(a.expiresAt??Infinity)-(b.expiresAt??Infinity));
+  return {available,detailsKnown,details:details.slice(0,Math.min(20,available))};
 }
 function resetWire(resets){
   if(!record(resets))return undefined;
@@ -53,34 +56,77 @@ function expiryTone(at,now=Date.now()){
 }
 const POOL='Work / Codex / Excel';
 const ASTRA='GPT-6.3 Astra';
+const INSTANT='Instant';
+const instantModel=name=>/^(?:(?:chatgpt|gpt(?:_?\d+(?:_\d+)?)?)_)?instant(?:_chat|_20\d\d_\d\d_\d\d)?$/.test(name);
 function modelInfo(source){
-  const name=token(source?.model_slug??source?.model_name??source?.model);
-  const model=/^gpt_?6_3_astra(?:_fast|_standard)?(?:_20\d\d_\d\d_\d\d)?$/.test(name)?ASTRA:'';
-  const rawSpeed=token(source?.speed??source?.speed_mode??source?.service_tier);
-  const speed=['standard','fast','ultrafast'].includes(rawSpeed)?rawSpeed:
-    rawSpeed==='fast_1_5x'||source?.fast_mode===true||model&&/(?:^|_)fast(?:_|$)/.test(name)?'fast':'';
+  if(!record(source))return {};
+  const selected=source.active_model??source.selected_model??source.current_model;
+  const descriptor=selected??source.model;
+  const nested=record(descriptor)?descriptor:null;
+  const name=token(nested?.slug??nested?.model_slug??nested?.name??nested?.id??
+    selected??source.model_slug??source.model_name??descriptor);
+  const model=/^gpt_?6_3_astra(?:_fast|_standard|_ultrafast)?(?:_20\d\d_\d\d_\d\d)?$/.test(name)?ASTRA:
+    instantModel(name)?INSTANT:'';
+  if(model===INSTANT)return {model};
+  const raw=nested?.speed??nested?.speed_mode??source.speed??source.speed_mode??source.service_tier;
+  const mode=token(record(raw)?raw.mode??raw.name:raw);
+  const explicit=nested?.speed_multiplier??source.speed_multiplier??(record(raw)?raw.multiplier:null);
+  const factor=explicit??raw;
+  const fast=nested?.fast_mode??source.fast_mode;
+  let speed='';
+  if(['standard','normal'].includes(mode))speed='standard';
+  else if(['ultrafast','ultra_fast'].includes(mode))speed='ultrafast';
+  else if(explicit!=null&&explicit!==1.5&&!(typeof explicit==='string'&&/^1[.,]5\s*[x×]?$/i.test(explicit))){
+    // An unsupported multiplier must not become a 1.5x label via a generic fast flag.
+    speed='';
+  }else if(['fast','fast_1_5x','fast_1_5','1_5x','1_5x_speed','speed_1_5x','1_5_speed','speed_1_5'].includes(mode)||
+          factor===1.5||typeof factor==='string'&&/^1[.,]5\s*[x×]?$/i.test(factor)||fast===true)speed='fast';
+  else if(model&&fast!==false)speed=name.match(/_(fast|standard|ultrafast)(?:_|$)/)?.[1]||'';
   return {...(model?{model}:{}),...(speed?{speed}:{})};
 }
+// A parent's speed cannot attach to a different selected model.
+function selectedContext(...sources){
+  let context={};
+  for(const entry of sources){
+    const row=modelInfo(entry);
+    if(row.model&&context.model&&context.model!==row.model)context={};
+    context={...context,...row};
+  }
+  return context.model===INSTANT?{model:INSTANT}:context;
+}
 function scopeOf(pool){
-  const name=token(pool?.scope??pool?.pool_id??pool?.limit_id??pool?.metered_feature??pool?.pool_name??pool?.limit_name??pool?.name);
-  if(/^(?:chatgpt_)?(?:chat|instant|plain_chat|chat_instant|plain_chat_instant|instant_chat|chat_only)$/.test(name))return 'chat';
-  if(/^(?:(?:unified|shared)(?:_pool|_allowance|_rate_limit)?|(?:chatgpt_)?work_codex(?:_excel)?)$/.test(name))return 'shared';
+  if(!record(pool))return '';
+  const names=[pool.scope,pool.pool_id,pool.limit_id,pool.metered_feature,pool.pool_name,pool.limit_name,pool.name].map(v=>token(v));
+  if(names.some(n=>instantModel(n)||/^(?:chatgpt_)?(?:chat|plain_chat|chat_instant|plain_chat_instant|instant_chat|chat_only|instant_only)$/.test(n)))return 'chat';
+  const products=pool.products??pool.features??pool.shared_by;
+  if(Array.isArray(products)){
+    const tags=products.slice(0,12).map(v=>token(v).replace(/^chatgpt_(?:for_)?/,''));
+    if(tags.includes('work')&&tags.includes('codex'))return 'shared';
+  }
+  for(const n of names){
+    if(/^(?:unified|combined|shared)(?:_pool|_allowance|_rate_limit)?$/.test(n))return 'shared';
+    const parts=n.replace(/chatgpt_(?:for_)?/g,'').split('_').filter(p=>!['shared','combined','pool','allowance','and'].includes(p));
+    if(parts.includes('work')&&parts.includes('codex')&&parts.every(p=>['work','codex','excel'].includes(p)))return 'shared';
+  }
   return '';
 }
 function windowSeconds(kind){
   switch(token(kind)){
-    case 'weekly':case 'week':case '7d':case '7_days':return WEEK;
-    case 'fivehour':case 'five_hour':case 'five_hours':case '5h':case '5_hour':case '5_hours':return FIVE_HOURS;
+    case 'weekly':case 'week':case '7d':case '7_days':case 'weekly_window':return WEEK;
+    case 'fivehour':case 'five_hour':case 'five_hours':case '5h':case '5_hour':case '5_hours':case '5_hour_window':case '5h_window':case 'five_hour_window':return FIVE_HOURS;
     default:return null;
   }
 }
 function readWindow(w,now,hint){
   if(!record(w))return null;
-  if(scopeOf(w)==='chat')return null;
-  const used=w.used_percent??(valid(w.remaining_percent)?100-w.remaining_percent:null);
+  if(scopeOf(w)==='chat'||modelInfo(w).model===INSTANT)return null;
+  const remaining=w.remaining_percent??w.remaining_percentage;
+  const used=w.used_percent??w.used_percentage??(valid(remaining)?100-remaining:null);
+  if(remaining!=null&&(!valid(remaining)||remaining<0||remaining>100||!valid(used)||Math.abs(used+remaining-100)>.000001))return null;
   if(!valid(used)||used<0||used>100)return null;
+  const minutes=w.window_minutes??w.limit_window_minutes;
   const duration=w.limit_window_seconds??w.window_seconds??w.duration_seconds??
-    (valid(w.window_minutes)?w.window_minutes*60:windowSeconds(w.window_type??w.kind??w.period??hint));
+    (valid(minutes)?minutes*60:windowSeconds(w.window_type??w.kind??w.period??hint));
   const seconds=valid(duration)&&duration>0&&duration<=Number.MAX_SAFE_INTEGER/1000?duration:null;
   const kind=seconds===WEEK?'weekly':seconds===FIVE_HOURS?'fiveHour':seconds?'other':'unknown';
   let resetAt=timestamp(w.reset_at)??timestamp(w.resets_at);
@@ -90,10 +136,10 @@ function readWindow(w,now,hint){
 function poolWindows(entry,now){
   const pool=entry?.rate_limit??entry;
   const list=pool?.windows??pool;
-  if(!list||scopeOf(pool)==='chat')return [];
+  if(!list||scopeOf(entry)==='chat'||scopeOf(pool)==='chat')return [];
   const slots=Array.isArray(list)?list.slice(0,12).map(w=>[w,null]):[
     [list.primary_window],[list.secondary_window],
-    [list.weekly_window??list.weekly,'weekly'],[list.five_hour_window??list.five_hour??list.fiveHour,'five_hour']
+    [list.weekly_window??list.weekly??list['7d'],'weekly'],[list.five_hour_window??list.five_hour??list.fiveHour??list['5h'],'five_hour']
   ];
   const rows=slots.map(([w,hint])=>readWindow(w,now,hint)).filter(Boolean);
   // A named window may be repeated in both old and new representations.
@@ -102,22 +148,32 @@ function poolWindows(entry,now){
   return unique.sort((a,b)=>priority(b)-priority(a)||(b.seconds||0)-(a.seconds||0)).slice(0,2);
 }
 function normalize(raw,now=Date.now()){
-  const extras=Array.isArray(raw?.additional_rate_limits)?raw.additional_rate_limits.slice(0,12):[];
-  const pools=Array.isArray(raw?.rate_limits)?raw.rate_limits.slice(0,12):[];
+  const bounded=rows=>Array.isArray(rows)?rows.slice(0,12):[];
+  const extras=bounded(raw?.additional_rate_limits);
+  const pools=[...bounded(raw?.rate_limits),...bounded(raw?.pools),...bounded(raw?.usage_pools)];
   const named=[...pools,...extras].filter(p=>scopeOf(p)==='shared');
-  const candidates=[raw?.unified_pool,raw?.shared_pool,raw?.unified_rate_limit,raw?.shared_rate_limit,
-    raw?.unified_allowance,raw?.shared_allowance,raw?.rate_limits?.unified,raw?.rate_limits?.shared,
-    raw?.rate_limit?.unified_pool,raw?.rate_limit?.shared_pool,raw?.rate_limit?.unified,raw?.rate_limit?.shared,
-    ...named,raw?.rate_limit];
+  const keys=['work_codex_excel','work_codex_excel_pool','combined_pool','unified_pool','shared_pool',
+    'combined_rate_limit','unified_rate_limit','shared_rate_limit','unified_allowance','shared_allowance','unified','shared','combined'];
+  const groups=[raw,raw?.rate_limits,raw?.pools,raw?.usage_pools,raw?.rate_limit].filter(record);
+  const candidates=groups.flatMap(group=>keys.map(k=>group[k]));
+  for(const group of groups){
+    for(const name of Object.keys(group).slice(0,40)){
+      if(!keys.includes(name)&&scopeOf({name})==='shared')candidates.push(group[name]);
+    }
+  }
+  candidates.push(...named);
+  if(scopeOf(raw)==='shared')candidates.push(raw);
+  candidates.push(raw?.rate_limit);
   let selected,windows;
   for(const pool of candidates){
     if(!pool||scopeOf(pool)==='chat')continue;
-    if(pool===raw?.rate_limit&&scopeOf(raw)==='chat'&&scopeOf(pool)!=='shared')continue;
+    if(pool===raw?.rate_limit&&scopeOf(pool)!=='shared'&&(scopeOf(raw)==='chat'||modelInfo(pool).model===INSTANT))continue;
     const parsed=poolWindows(pool,now);
     if(parsed.length){selected=pool;windows=parsed;break;}
   }
   if(!windows)throw Object.assign(new Error('Unsupported usage response'),{code:'schema'});
-  const additional=[...extras,...pools].filter(p=>record(p)&&p!==selected&&!scopeOf(p))
+  const additional=[...extras,...pools].filter(p=>record(p)&&p!==selected&&!scopeOf(p)&&
+    modelInfo(p).model!==INSTANT&&modelInfo(p.rate_limit).model!==INSTANT)
     .map(p=>{
       const name=plain(p.limit_name)||plain(p.metered_feature)||plain(p.name)||'Additional';
       const context=modelInfo({model:name});
@@ -128,9 +184,119 @@ function normalize(raw,now=Date.now()){
     selected.rate_limit?.saved_resets,selected.rate_limit?.banked_resets,selected.rate_limit?.rate_limit_reset_credits,
     raw.saved_resets,raw.banked_resets,raw.rate_limit_reset_credits]
     .map(resetCredits).find(Boolean)??null;
-  return {plan:plain(raw.plan_type,40),windows,additional,resets,
-    ...modelInfo(raw),...modelInfo(selected),...modelInfo(selected.rate_limit)};
+  const plan=planName(raw.plan_type??raw.plan) || planName(selected.plan_type) ||
+    planName(raw.workspace_type??raw.account_type);
+  return {plan,windows,additional,resets,
+    ...selectedContext(raw,raw.model_context,selected,selected.model_context,selected.rate_limit)};
 }
+// Only canonical labels cross into Chrome storage, messaging and copyable text.
+// Free-form server titles can include workspace names or emails.
+const PLANS=['free','go','plus','pro','prolite','pro_lite','personal','team','business','business_standard',
+  'business_premium','work','enterprise','edu','education','self_serve_business_prolite','self_serve_business'];
+function planName(value){
+  const key=token(value).replace(/^chatgpt_/,'');
+  return PLANS.includes(key)?key:'';
+}
+function profileKind(usage){
+  const plan=planName(usage?.plan);
+  if(['free','go','plus','pro','prolite','pro_lite','personal'].includes(plan))return 'personal';
+  return plan?'work':'profile';
+}
+function fullCredit(c){
+  return c?.full===true||/^(?:full (?:usage |rate limit )?reset|полный сброс)(?:\s*\((?:weekly|week|неделя)\s*\+\s*5\s*(?:h|hr|hours?|ч)\))?$/i.test(plain(c?.title));
+}
+function safeUsage(usage){
+  if(!usage)return null;
+  const additional=usage.additional.map(p=>{
+    const name=[ASTRA,ASTRA+' · Fast 1.5x','Code review','Research','Deep research','Codex','Excel','Work'].includes(p.name)?p.name:'Additional';
+    return {name,windows:p.windows};
+  });
+  const r=usage.resets;
+  const resets=r?{...r,details:r.details.map(c=>{
+    if(fullCredit(c))return {full:true,title:'Full reset',expiresAt:c.expiresAt};
+    const title=['Weekly reset','Weekly pass','Weekly','5-hour reset','Usage reset'].includes(c.title)?c.title:'';
+    return {title,expiresAt:c.expiresAt};
+  })}:null;
+  return {plan:planName(usage.plan),windows:usage.windows,additional,resets,...modelInfo(usage)};
+}
+function publicSnapshot(state){
+  const clean=snapshot(state);
+  clean.usage=safeUsage(clean.usage);
+  return clean;
+}
+
+const HOUR=3600000, MIN_SAMPLE_MS=300000;
+const period=w=>w?.kind==='weekly'&&w.seconds===WEEK||w?.kind==='fiveHour'&&w.seconds===FIVE_HOURS;
+const validRate=n=>valid(n)&&n>=0&&n<=100*HOUR/MIN_SAMPLE_MS;
+// A single bounded history per verified profile. Preserve a minute's first
+// observation so rapid refreshes cannot push the baseline out of the ring.
+function observe(windows,at,previous={}){
+  const history={};
+  for(const w of windows){
+    if(!period(w)||!instant(at)||!instant(w.resetAt)||w.resetAt<=at||w.resetAt-at>w.seconds*1000+2000)continue;
+    const points=[];
+    const prior=previous?.[w.kind];
+    if(Array.isArray(prior)){
+      for(const row of prior.slice(-62)){
+        if(!Array.isArray(row))continue;
+        const [time,remaining,reset]=row;
+        if(!instant(time)||time>=at||at-time>HOUR||!valid(remaining)||remaining<0||remaining>100||
+           !instant(reset)||Math.abs(reset-w.resetAt)>2000)continue;
+        const last=points.at(-1);
+        if(last&&(time<=last[0]||remaining>last[1]))points.length=0;
+        points.push([time,remaining,reset]);
+      }
+    }
+    if(points.length&&w.remaining>points.at(-1)[1])points.length=0;
+    const first=points[0];
+    if(first&&at-first[0]>=MIN_SAMPLE_MS){
+      const rate=(first[1]-w.remaining)*HOUR/(at-first[0]);
+      if(validRate(rate))w.recentRate=rate;
+    }
+    // Keep a trailing sample too, so we can detect a refund within the minute.
+    if(points.length>=2&&points.at(-1)[0]-points.at(-2)[0]<60000)points.pop();
+    points.push([at,w.remaining,w.resetAt]);
+    history[w.kind]=points.slice(-62);
+  }
+  return history;
+}
+function burnRate(w,at,now=Date.now()){
+  if(!period(w)||!instant(at)||at>now+2000||now-at>600000||!valid(w.remaining)||w.remaining<0||w.remaining>100)return null;
+  if(w.resetAt!=null&&(!instant(w.resetAt)||w.resetAt<=now))return null;
+  if(w.remaining===0)return {source:'empty',rate:null,hours:0,endsAt:at,beforeRefresh:true};
+  if(!w.resetAt)return null;
+  const elapsed=w.seconds*1000-(w.resetAt-at);
+  if(elapsed<MIN_SAMPLE_MS)return null;
+  const recent=validRate(w.recentRate);
+  const spent=100-w.remaining;
+  // Do not turn a flat sample, negligible use or an invalid period into an ETA.
+  if(!recent&&spent<.5)return null;
+  const rate=recent?w.recentRate:spent*HOUR/elapsed;
+  if(!validRate(rate)||rate===0)return null;
+  const hours=w.remaining/rate;
+  const endsAt=at+hours*HOUR;
+  if(!instant(endsAt))return null;
+  return {source:recent?'recent':'average',rate,hours,endsAt,beforeRefresh:endsAt<w.resetAt};
+}
+function fullDeadlines(resets){
+  if(!resets?.available||!resets.detailsKnown||!Array.isArray(resets.details))return [];
+  return resets.details.filter(fullCredit).map(c=>c.expiresAt).filter(at=>instant(at)!==null).sort((a,b)=>a-b);
+}
+function advisor(state,now=Date.now()){
+  if(!state?.usage||badge(state,now).stale||state.updatedAt>now+2000)return null;
+  const deadline=fullDeadlines(state.usage.resets).find(at=>at>now);
+  if(!deadline||deadline-now>=48*HOUR)return null;
+  const rows=state.usage.windows.filter(period);
+  const rates=rows.map(w=>({w,burn:burnRate(w,state.updatedAt,now)}));
+  const first=rates.filter(x=>x.burn?.beforeRefresh&&x.burn.endsAt<deadline)
+    .sort((a,b)=>a.burn.endsAt-b.burn.endsAt)[0];
+  let reason='review';
+  if(first)reason=first.burn.source==='empty'?'depleted':first.burn.endsAt<=now?'review':'shortfall';
+  else if(rows.length&&rates.every(x=>x.burn))reason=rows.every(w=>w.resetAt<=deadline)?'refresh':'expiresFirst';
+  return {deadline,reason,kind:first?.w.kind??null,endsAt:first?.burn.endsAt??null};
+}
+
+
 const COLOR_KEYS=['percent','ring','background','pill','pillText','tooltip','tooltipText','tooltipBorder','track','warning','critical'];
 const DARK_COLORS={percent:'#f4f4f4',ring:'#ededed',background:'#181818',pill:'#202020',pillText:'#d4d4d4',tooltip:'#202020',tooltipText:'#ededed',tooltipBorder:'#383838',track:'#353535',warning:'#edbf6b',critical:'#ff91aa'};
 const LIGHT_COLORS={percent:'#1f1f1f',ring:'#333333',background:'#ffffff',pill:'#f4f4f4',pillText:'#1f1f1f',tooltip:'#ffffff',tooltipText:'#1f1f1f',tooltipBorder:'#dcdcdc',track:'#e6e6e6',warning:'#926414',critical:'#b32947'};
@@ -348,7 +514,7 @@ function anchor(pixel,size,viewport) {const b=bounds(size,viewport);const clamp=
 function snapshot(input={}) {
   input=input&&typeof input==='object'?input:{};
   const statuses=['loading','switching','current','signedOut','forbidden','limited','unsupported','identity','offline'];
-  const cleanRows=rows=>(Array.isArray(rows)?rows:[]).slice(0,2).filter(w=>valid(w?.remaining)&&w.remaining>=0&&w.remaining<=100).map(w=>({kind:['weekly','fiveHour','other','unknown'].includes(w.kind)?w.kind:'unknown',seconds:valid(w.seconds)&&w.seconds>0&&w.seconds<=Number.MAX_SAFE_INTEGER/1000?w.seconds:null,remaining:w.remaining,used:Math.round((100-w.remaining)*1e6)/1e6,resetAt:instant(w.resetAt)}));
+  const cleanRows=rows=>(Array.isArray(rows)?rows:[]).slice(0,2).filter(w=>valid(w?.remaining)&&w.remaining>=0&&w.remaining<=100).map(w=>({kind:['weekly','fiveHour','other','unknown'].includes(w.kind)?w.kind:'unknown',seconds:valid(w.seconds)&&w.seconds>0&&w.seconds<=Number.MAX_SAFE_INTEGER/1000?w.seconds:null,remaining:w.remaining,used:Math.round((100-w.remaining)*1e6)/1e6,resetAt:instant(w.resetAt),...(validRate(w.recentRate)?{recentRate:w.recentRate}:{})}));
   const windows=cleanRows(input.usage?.windows);
   const r=input.usage?.resets;
   const safeResets=resetCredits(resetWire(r));
@@ -362,7 +528,7 @@ function snapshot(input={}) {
 }
 function badge(state={},now=Date.now(),cfg={}) {
   const w=selectBadgeWindow(state,cfg);
-  const stale=!!w&&(state.status!=='current'||!state.updatedAt||now-state.updatedAt>Math.max((state.interval||30)*2500,90000)||state.usage.windows.some(row=>row.resetAt!==null&&row.resetAt<=now));
+  const stale=!!w&&(state.status!=='current'||!state.updatedAt||state.updatedAt>now+2000||now-state.updatedAt>Math.min(600000,Math.max((state.interval||30)*2500,90000))||state.usage.windows.some(row=>row.resetAt!==null&&row.resetAt<=now));
   if(!w)return {text:['loading','switching'].includes(state.status)?'…':'—',color:'#666666',stale:true};
   if(stale)return {text:'?',color:'#8a6117',stale:true};
   const usedMode=cfg?.metric==='used';
@@ -389,7 +555,7 @@ function identity(s,hint) {
 class Monitor {
   constructor(io) {this.io=io;this.epoch=0;this.hint=null;this.user=null;this.key=null;this.failures=0;this.busy=null;this.controller=null;this.state={usage:null,status:'loading',updatedAt:0,retryAt:0,code:null};}
   emit(patch){Object.assign(this.state,patch);this.io.changed?.({...this.state});}
-  invalidate(hint=null) {this.epoch++;this.hint=hint;this.key=null;this.busy=null;this.controller?.abort();this.emit({usage:null,status:'switching',updatedAt:0});}
+  invalidate(hint=null) {this.epoch++;this.hint=hint;this.key=null;this.busy=null;this.controller?.abort();this.emit({usage:null,status:'switching',updatedAt:0,profileKey:null});}
   async refresh() {
     if(this.busy)return this.busy;
     if(Date.now()<this.state.retryAt)return;
@@ -406,16 +572,27 @@ class Monitor {
       // A hint from the previous logged-in user must never override a new session.
       if(this.user&&session?.user?.id!==this.user)this.hint=null;
       const auth=identity(session,this.hint);this.user=auth.user;
-      if(this.key!==auth.key){this.key=auth.key;this.emit({usage:null,updatedAt:0,status:'loading'});}
+      if(this.key!==auth.key){this.key=auth.key;this.emit({usage:null,updatedAt:0,status:'loading',profileKey:null});}
       confirmed=true;
       const result=await this.io.usage(auth,controller.signal);
       if(!current())return;
-      const after=identity(await this.io.session(controller.signal),this.hint);
+      const latest=await this.io.session(controller.signal);
       if(!current())return;
-      if(after.key!==auth.key){this.invalidate();return;}
+      const after=identity(latest,this.hint);
+      // A pinned workspace header can otherwise mask a mid-request change of
+      // the underlying session's default account for this same signed-in user.
+      if(after.key!==auth.key||this.hint&&session.account?.id!==latest.account?.id){
+        this.invalidate();return;
+      }
       const usage=result.normalized||normalize(result);
+      // Defer all cache writes until the second session read verifies the
+      // account. Never publish an old response into a new workspace.
+      if(result.commit){
+        try{await result.commit();}catch{/* Monitoring also works without storage. */}
+        if(!current())return;
+      }
       const updatedAt=result.updatedAt||Date.now();this.failures=0;
-      this.emit({usage,updatedAt,status:'current',retryAt:0,code:null,accountSuffix:auth.account.slice(-6)});
+      this.emit({usage,updatedAt,status:'current',retryAt:0,code:null,profileKey:result.profileKey});
     } catch(error) {
       if(!current())return;
       this.failures++;
@@ -425,5 +602,5 @@ class Monitor {
     } finally {if(this.controller===controller)this.controller=null;}
   }
 }
-const api={POOL,ASTRA,modelInfo,expiryTone,DEFAULTS,NUMERIC_SPECS,numericLimits,effectiveDefault,normalize,settings,identity,Monitor,place,anchor,snapshot,badge,color,gray,contrast,resetAppearance,tooltipPlace,COLOR_KEYS,palette,resetCredits,resetWire,exportSettings,exportAppearance,importSettings,importAppearance,importSnapshot,pacing,pillGeometry,selectWindows,selectBadgeWindow,limitTone};root.LimitLiveCore=api;if(typeof module!=='undefined')module.exports=api;
+const api={POOL,ASTRA,INSTANT,publicSnapshot,profileKind,fullCredit,fullDeadlines,observe,burnRate,advisor,modelInfo,expiryTone,DEFAULTS,NUMERIC_SPECS,numericLimits,effectiveDefault,normalize,settings,identity,Monitor,place,anchor,snapshot,badge,color,gray,contrast,resetAppearance,tooltipPlace,COLOR_KEYS,palette,resetCredits,resetWire,exportSettings,exportAppearance,importSettings,importAppearance,importSnapshot,pacing,pillGeometry,selectWindows,selectBadgeWindow,limitTone};root.LimitLiveCore=api;if(typeof module!=='undefined')module.exports=api;
 })(globalThis);

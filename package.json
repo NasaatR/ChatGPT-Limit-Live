@@ -1,8 +1,8 @@
 {
   "name": "chatgpt-limit-live",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
-  "description": "Shared Work, Codex and Excel allowance on ChatGPT. Weekly and 5-hour meters, GPT-6.3 Astra context and saved reset deadlines.",
+  "description": "Track shared Work, Codex and Excel limits, compare profiles and see burn rates and full reset deadlines in ChatGPT.",
   "license": "MIT",
   "engines": {
     "node": ">=20"

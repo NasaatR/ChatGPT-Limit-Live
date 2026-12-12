@@ -3,13 +3,21 @@ const C=globalThis.LimitLiveCore,UI=globalThis.LimitLiveUI,t=UI.t;
 let cfg=C.settings(),savedCfg=cfg,state=null,selectedTabId=null,saving=0,revision=0,saveTimer=null,saveState='idle',colorEditor,writes=Promise.resolve();
 let view='overview',prefSection='geometryGroup',mountedLanguage='',errorMessage='',errorCode='',backupState='',undoSettings=null,importBusy=false,pendingScroll=null,lastControlsCfg=null,lastControlsLang='';
 let defaultPreset=null,jsonBoxOpen=false,jsonDraft='',refreshBusy=false,lastManualRefreshAt=0,statusCopied=false,copyFeedbackTimer=null;
+let profiles=[],remember=true,comparisonBusy=false,clockTimer=null,overviewRevision=0,privateTab=false;
 const resetGuards=new Set();
 const version=chrome.runtime.getManifest?.().version||'',htmlCache=new Map(),els=new Map();
 const q=id=>{let node=els.get(id);if(!node){node=document.getElementById(id);if(node)els.set(id,node);}return node;};
 const groupIds=UI.settingsSections.map(row=>row[0]);
 const style=document.createElement('style');style.textContent=UI.styles;document.head.appendChild(style);
 function setError(message='',code=''){errorMessage=message;errorCode=code;if(mountedLanguage&&q('error'))q('error').textContent=code?t[code]:message;}
-function setHTML(id,markup){if(htmlCache.get(id)===markup)return false;htmlCache.set(id,markup);q(id).innerHTML=markup;return true;}
+function setHTML(id,markup){
+  // Live clock text is patched in place, keeping focused links and selections
+  // intact across background polling when the deadlines have not changed.
+  const signature=id==='profiles'||id==='resets'?markup.replace(/(data-clock="\d+"[^>]*>)[^<]*/g,'$1'):markup;
+  if(htmlCache.get(id)===signature)return false;
+  htmlCache.set(id,signature);q(id).innerHTML=markup;
+  return true;
+}
 // Keep progress-bar transitions tied to percentage changes, never to a timer tick.
 function renderMeters(markup){
   if(htmlCache.get('meters')===markup)return;
@@ -31,7 +39,7 @@ function cancelDebounce(){if(saveTimer!==null){clearTimeout(saveTimer);saveTimer
 function mount(){
   const activeId=document.activeElement?.id||'',scroller=mountedLanguage?q(view==='settings'?'prefsHolder':'overview'):null,scrollTop=scroller?.scrollTop||0;
   colorEditor?.destroy();htmlCache.clear();els.clear();lastControlsCfg=null;lastControlsLang='';mountedLanguage=UI.language;
-  q('app').innerHTML=`<header class="popup-header"><div class="brand"><span class="brand-mark">${UI.svg('logo')}</span><span class="brand-copy"><h1 class="brand-title">Limit Live</h1><small>${C.POOL}</small></span></div><span id="plan" class="plan"></span></header><nav class="popup-tabs" role="tablist" aria-label="Limit Live"><button type="button" id="overviewTab" role="tab" aria-controls="overview">${t.overview}</button><button type="button" id="settings" role="tab" aria-controls="prefsHolder">${UI.svg('gear')}${t.settings}</button></nav><div id="error" class="popup-error" role="status"></div><section id="overview" class="popup-view" role="tabpanel" aria-labelledby="overviewTab"><div id="meters"></div><div id="poolInfo"></div><div class="footer"><span id="status" class="status" role="status"></span><span id="checked" class="version"></span><button type="button" id="copyStatus" class="copy-button" aria-label="${UI.esc(t.copyStatus)}" aria-keyshortcuts="c" title="${UI.esc(t.copyStatus)} · C">${UI.svg('copy')}</button><button type="button" id="refreshNow" class="refresh-button" aria-label="${UI.esc(t.refreshNow)}" aria-keyshortcuts="r" title="${UI.esc(t.refreshNow)} · R">${UI.svg('refresh')}</button></div><div id="resets"></div><div id="additional" class="additional"></div><section class="display-controls"><div class="control-heading">${t.widget}</div><div id="mode" class="segments mode" role="radiogroup" aria-label="${t.display}"><button type="button" role="radio" id="modePanel" aria-checked="false">${t.panel}</button><button type="button" role="radio" id="modeCompact" aria-checked="false">${t.compact}</button><button type="button" role="radio" id="modeIcon" aria-checked="false">${t.iconOnly}</button></div>${UI.sizeControl()}<p id="modeHint" class="note mode-hint" hidden>${t.modeHint}</p></section><div class="launcher"><a id="open" class="open-link" href="https://chatgpt.com/" target="_blank" rel="noreferrer noopener">${t.open}${UI.svg('arrow')}</a></div><p id="pin" class="note pin-note" hidden>${t.pin}</p></section><section id="prefsHolder" class="popup-view" role="tabpanel" aria-labelledby="settings" hidden></section>`;
+  q('app').innerHTML=`<header class="popup-header"><div class="brand"><span class="brand-mark">${UI.svg('logo')}</span><span class="brand-copy"><h1 class="brand-title">Limit Live</h1><small>${C.POOL}</small></span></div><span id="plan" class="plan"></span></header><nav class="popup-tabs" role="tablist" aria-label="Limit Live"><button type="button" id="overviewTab" role="tab" aria-controls="overview">${t.overview}</button><button type="button" id="settings" role="tab" aria-controls="prefsHolder">${UI.svg('gear')}${t.settings}</button></nav><div id="error" class="popup-error" role="status"></div><section id="overview" class="popup-view" role="tabpanel" aria-labelledby="overviewTab"><div id="profiles"></div><div id="meters"></div><div id="poolInfo"></div><div class="footer"><span id="status" class="status" role="status"></span><span id="checked" class="version"></span><button type="button" id="copyStatus" class="copy-button" aria-label="${UI.esc(t.copyStatus)}" aria-keyshortcuts="c" title="${UI.esc(t.copyStatus)} · C">${UI.svg('copy')}</button><button type="button" id="refreshNow" class="refresh-button" aria-label="${UI.esc(t.refreshNow)}" aria-keyshortcuts="r" title="${UI.esc(t.refreshNow)} · R">${UI.svg('refresh')}</button></div><div id="resets"></div><div id="additional" class="additional"></div><section class="display-controls"><div class="control-heading">${t.widget}</div><div id="mode" class="segments mode" role="radiogroup" aria-label="${t.display}"><button type="button" role="radio" id="modePanel" aria-checked="false">${t.panel}</button><button type="button" role="radio" id="modeCompact" aria-checked="false">${t.compact}</button><button type="button" role="radio" id="modeIcon" aria-checked="false">${t.iconOnly}</button></div>${UI.sizeControl()}<p id="modeHint" class="note mode-hint" hidden>${t.modeHint}</p></section><div class="launcher"><a id="open" class="open-link" href="https://chatgpt.com/" target="_blank" rel="noreferrer noopener">${t.open}${UI.svg('arrow')}</a></div><p id="pin" class="note pin-note" hidden>${t.pin}</p></section><section id="prefsHolder" class="popup-view" role="tabpanel" aria-labelledby="settings" hidden></section>`;
   q('prefsHolder').innerHTML=UI.controls({mode:false});
   q('pref_generalGroup').title='Limit Live · v'+version;
   tabsObserver?.disconnect();
@@ -39,7 +47,7 @@ function mount(){
   bind();pendingScroll={view,top:scrollTop};
   if(activeId)pendingScroll.focus=activeId;
 }
-function setView(next){view=next;if(next==='overview')colorEditor?.close(false);render();}
+function setView(next){view=next;if(next==='overview')colorEditor?.close(false);render();if(next==='overview')UI.tickClocks(q('overview'));}
 function setSection(id){
   if(!groupIds.includes(id))return;
   if(id!==prefSection){colorEditor?.close(false);prefSection=id;pendingScroll={view:'settings',top:0};}
@@ -71,12 +79,18 @@ function render(){
   for(const id of groupIds){const selected=id===prefSection;q(id).hidden=!selected;q('pref_'+id).setAttribute('aria-selected',String(selected));q('pref_'+id).setAttribute('tabindex',selected?'0':'-1');}
   q('appearancePreview').hidden=view!=='settings'||!['geometryGroup','colorsGroup'].includes(prefSection);
   if(!q('appearancePreview').hidden)setHTML('appearancePreview',UI.previewHTML(state,cfg));
-  const info=C.badge(state||{},Date.now(),cfg);q('plan').textContent=state?.usage?.plan||'';q('plan').hidden=!state?.usage?.plan;
+  const info=C.badge(state||{},Date.now(),cfg);
+  const plan=state?.usage?.plan||'';
+  q('plan').textContent=plan.replace(/^self_serve_/,'').replace(/_/g,' ');
+  q('plan').hidden=!plan;
   const emptyState=!state?'empty':state.status==='loading'||state.status==='switching'?'loading':['signedOut','forbidden','limited','unsupported','identity','offline'].includes(state.status)?'error':'empty';
   q('meters').setAttribute('aria-busy',String(!state?.usage&&emptyState==='loading'));
-  renderMeters(state?.usage?UI.meters(state.usage,cfg):`<p class="empty" data-state="${emptyState}">${UI.esc(state?t[state.status]||t.loading:t.noTab)}</p>`);
+  setHTML('profiles',remember?UI.profilesHTML(profiles,cfg,!!state?.usage):'');
+  q('compareProfiles').checked=remember;
+  q('compareProfiles').disabled=privateTab||comparisonBusy||overviewRevision===0;
+  renderMeters(state?.usage?UI.meters(state.usage,cfg,state):`<p class="empty" data-state="${emptyState}">${UI.esc(state?t[state.status]||t.loading:t.noTab)}</p>`);
   setHTML('poolInfo',UI.poolHTML(state?.usage));
-  for(const [id,markup] of [['additional',state?.usage?.additional?.length?`<details><summary>${t.additional}</summary>${state.usage.additional.map(p=>`<h2>${UI.esc(p.name)}</h2>${UI.meters(p,cfg)}`).join('')}</details>`:''],['resets',state?.usage?UI.resetsHTML(state.usage.resets,info.stale):'']]){
+  for(const [id,markup] of [['additional',state?.usage?.additional?.length?`<details><summary>${t.additional}</summary>${state.usage.additional.map(p=>`<h2>${UI.esc(p.name)}</h2>${UI.meters(p,cfg)}`).join('')}</details>`:''],['resets',state?.usage?UI.resetsHTML(state.usage.resets,info.stale,state,cfg):'']]){
     const box=q(id),open=box.querySelector('details')?.open;
     const focusables=box.querySelectorAll?.('a,summary,button');
     const activeIdx=focusables&&document.activeElement?Array.prototype.indexOf.call(focusables,document.activeElement):-1;
@@ -134,8 +148,8 @@ function persist(patch,delay=0){
   if(delay){saveTimer=setTimeout(()=>{saveTimer=null;enqueue(cfg,current)},delay);return Promise.resolve();}
   return enqueue(cfg,current);
 }
-function numericChange(key,event,upperBound){
-  const [min,limit]=C.numericLimits(key,cfg),max=upperBound??limit;
+function numericChange(key,event){
+  const [min,max]=C.numericLimits(key,cfg);
   const {integer,scale=1}=C.NUMERIC_SPECS[key];
   const raw=String(event.target.value),value=Number(raw);
   if(!raw.trim()||!Number.isFinite(value)||value<min||value>max||(integer&&!Number.isSafeInteger(value))){
@@ -214,8 +228,7 @@ function bindSliderPair(key,rangeId,numId,resetId){
       // Autofill and assistive technology may commit without a preceding
       // input event. Sync the rail to the current field before validating.
       preview();
-      const ceiling=rangeId==='diameter'?Math.max(spec.legacyMax,Number(range.max)||0):undefined;
-      return numericChange(key,e,ceiling);
+      return numericChange(key,e);
     };
     num.onkeydown=e=>{
       if(e.key==='Enter'){e.preventDefault();return numericChange(key,e);}
@@ -336,6 +349,7 @@ async function copyStatus(){
   }catch{setError('','transferError');render();return false;}
 }
 function bind(){
+  q('compareProfiles').onchange=e=>refresh(e.target.checked);
   q('overviewTab').onclick=()=>setView('overview');q('settings').onclick=()=>setView('settings');
   for(const id of groupIds){
     const tab=q('pref_'+id);tab.onclick=()=>setSection(id);
@@ -413,9 +427,44 @@ const onGlobalKeydown=e=>{
 const colorScheme=globalThis.matchMedia?.('(prefers-color-scheme: dark)');
 const onSchemeChange=()=>{if(cfg.theme==='system'){lastControlsCfg=null;render();}};
 colorScheme?.addEventListener?.('change',onSchemeChange);
-globalThis.addEventListener?.('pagehide',()=>{closed=true;tabsObserver?.disconnect();clearTimeout(copyFeedbackTimer);if(refreshTimer!==null&&typeof clearInterval==='function'){clearInterval(refreshTimer);refreshTimer=null;}chrome.storage.onChanged?.removeListener?.(onStorageChanged);document.removeEventListener?.('keydown',onGlobalKeydown);colorScheme?.removeEventListener?.('change',onSchemeChange);colorEditor?.destroy();flush();});
+globalThis.addEventListener?.('pagehide',()=>{closed=true;if(clockTimer!==null&&typeof clearInterval==='function')clearInterval(clockTimer);tabsObserver?.disconnect();clearTimeout(copyFeedbackTimer);if(refreshTimer!==null&&typeof clearInterval==='function'){clearInterval(refreshTimer);refreshTimer=null;}chrome.storage.onChanged?.removeListener?.(onStorageChanged);document.removeEventListener?.('keydown',onGlobalKeydown);colorScheme?.removeEventListener?.('change',onSchemeChange);colorEditor?.destroy();flush();});
 document.addEventListener?.('keydown',onGlobalKeydown);
-async function refresh(){if(closed||refreshing)return;refreshing=true;try{const [tab]=await chrome.tabs.query({active:true,currentWindow:true});const data=await chrome.runtime.sendMessage({type:'limit-live-overview',activeTabId:tab?.id});selectedTabId=data?.tabId??null;state=data?.state||null;if(!closed)render();}catch{state=null;selectedTabId=null;if(!closed)render();}finally{refreshing=false;}}
+async function refresh(enabled){
+  const changing=typeof enabled==='boolean';
+  if(closed||comparisonBusy||refreshing&&!changing)return;
+  const n=++overviewRevision;
+  refreshing=true;
+  if(changing){comparisonBusy=true;q('compareProfiles').disabled=true;}
+  try{
+    const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
+    if(closed||n!==overviewRevision)return;
+    privateTab=tab?.incognito===true;
+    let data;
+    if(privateTab){
+      const tabState=await chrome.tabs.sendMessage(tab.id,{type:'limit-live-state'},{frameId:0});
+      data={tabId:tabState?tab.id:null,remember:false,profiles:[],state:tabState};
+    }else{
+      data=await chrome.runtime.sendMessage({type:changing?'limit-live-compare':'limit-live-overview',
+        activeTabId:tab?.id,incognito:privateTab,...(changing?{enabled}:{})});
+    }
+    if(closed||n!==overviewRevision)return;
+    if(!data||data.ok===false||changing&&data.remember!==enabled)throw Error('Overview unavailable');
+    selectedTabId=data.tabId??null;
+    state=data.state?C.publicSnapshot(data.state):null;
+    profiles=Array.isArray(data.profiles)?data.profiles:[];
+    remember=data.remember!==false;
+    if(changing)setError();
+  }catch{
+    if(n!==overviewRevision||closed)return;
+    if(changing)setError('','profileError');
+    else{state=null;selectedTabId=null;profiles=[];if(privateTab)remember=false;}
+  }finally{
+    if(n===overviewRevision){
+      refreshing=false;comparisonBusy=false;
+      if(!closed)render();
+    }
+  }
+}
 chrome.storage.onChanged.addListener(onStorageChanged);
 (async()=>{
   try{
@@ -427,5 +476,10 @@ chrome.storage.onChanged.addListener(onStorageChanged);
   if(closed)return;
   render();refresh();
   try{isPinned=!!(await chrome.action.getUserSettings()).isOnToolbar;if(!closed)render()}catch{}
-  if(!closed)refreshTimer=setInterval(refresh,3000);
+  if(!closed){
+    refreshTimer=setInterval(refresh,3000);
+    clockTimer=setInterval(()=>{
+      if(!closed&&view==='overview'&&UI.tickClocks(q('overview')))render();
+    },1000);
+  }
 })();

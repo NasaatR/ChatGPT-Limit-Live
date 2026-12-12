@@ -194,3 +194,56 @@ test('non-persisted pagehide disconnects observer and stops polling timers clean
  await r.advance(60000);
  assert.equal(r.requests.filter(x=>x.url?.endsWith('/wham/usage')).length,before);
 });
+
+test('content sends the verified digest separately, rotates on a workspace switch and never caches identities',async()=>{
+  const r=runtime({resetCount:1});await r.settle();
+  const messages=()=>r.requests.filter(x=>x.message).map(x=>x.message);
+  const first=messages().at(-1);
+  assert.match(first.profileKey,/^[a-f0-9]{64}$/);
+  assert.ok(!JSON.stringify(first.state).includes(first.profileKey));
+  r.set('private-workspace','private-login',60);r.resetCount(0);await r.advance(30000);
+  const second=messages().at(-1);
+  assert.match(second.profileKey,/^[a-f0-9]{64}$/);
+  assert.notEqual(first.profileKey,second.profileKey);
+  assert.equal(second.state.usage.resets.available,0);
+  assert.equal(second.state.usage.windows[0].remaining,40);
+  assert.ok(messages().filter(x=>!x.state.usage).every(x=>!x.profileKey));
+  assert.equal(Object.keys(r.storage.limitLiveCache).length,2);
+  assert.doesNotMatch(JSON.stringify([messages(),r.storage]),/private-|accountSuffix|accessToken|@/);
+  r.failure(500);await r.advance(30000);
+  assert.equal(messages().at(-1).state.status,'offline');
+  assert.equal(messages().at(-1).profileKey,second.profileKey);
+});
+test('incognito content returns live limits to its own tab without reusing disk cache or sending profile keys',async()=>{
+  const r=runtime();r.context.chrome.extension={inIncognitoContext:true};await r.settle();
+  assert.equal(r.storage.limitLiveCache,undefined);
+  const snapshot=r.requests.filter(x=>x.message).at(-1).message;
+  assert.equal(snapshot.profileKey,undefined);
+  assert.equal(snapshot.state.usage.windows[0].remaining,80);
+});
+
+test('repeated fixture polls switch from the per-window average to measured pace, isolate accounts and discard refunds',async()=>{
+  const r=runtime(),original=r.context.fetch,start=1800000000000;
+  let spent=20;
+  r.context.fetch=async(url,params)=>{
+    if(!url.endsWith('/usage'))return original(url,params);
+    const payload={plan_type:'plus',active_model:'gpt-6.3-astra',speed_multiplier:1.5,combined_pool:{
+      weekly:{used_percent:spent,reset_at:start+48*3600000},
+      five_hour:{used_percent:spent*2,reset_at:start+3*3600000}
+    }};
+    return {ok:true,headers:new Headers({'content-type':'application/json'}),json:async()=>payload};
+  };
+  await r.settle();
+  const recent=()=>r.requests.filter(x=>x.message?.state?.usage).at(-1).message.state.usage.windows;
+  for(let i=1;i<=10;i++){spent=20+i;await r.advance(30000);}
+  let [week,short]=recent();
+  assert.equal(week.recentRate,120);assert.equal(short.recentRate,240);
+  assert.equal(week.remaining,70);assert.equal(short.remaining,40);
+  r.set('other-workspace','u1',0);spent=33;await r.advance(30000);
+  assert.equal(recent()[0].recentRate,undefined);
+  r.set('a1','u1',0);spent=32;await r.advance(30000);
+  assert.equal(recent()[0].recentRate,120);
+  spent=2;await r.advance(30000);
+  assert.ok(recent().every(w=>w.recentRate===undefined));
+  assert.equal(Object.keys(r.storage.limitLiveCache).length,2);
+});

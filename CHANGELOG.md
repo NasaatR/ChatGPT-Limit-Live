@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.1.0 — 2026-12-12 · Astra Round 2
+
+- Compare anonymous Personal and Work snapshots in the popup. Keep account windows, freshness, deadlines and selection separate. Clear comparisons from Settings → App.
+- Measure usage in percentage points per hour and compare projected time left with each automatic refresh and full reset deadline.
+- Recognize more combined Work / Codex / Excel formats and model metadata. Show Astra speed only when reported. Mark Instant as zero shared usage.
+- Add live countdowns, weekly-only reset labels, neutral urgency cues and focus-preserving timer updates. Accept exact diameter values beyond the old slider limit.
+- Extend unit, integration, and headless Chromium checks (`266` tests + `144` Chromium popup/profile views), localize partial reset labels in Russian, and harden incognito/clock view switches. See [Round 2 verification](ASTRA_CHANGES_R2.md).
+
 ## 2.0.0 — 2026-12-12 · Astra Round 1
 
 - Show one shared Work / Codex / Excel allowance. Display reported GPT-6.3 Astra and Fast 1.5x context alongside unchanged server percentages.

@@ -1,35 +1,31 @@
-# ChatGPT Limit Live
+# ChatGPT Limit Live — 2.1.0
 
 [![CI](https://github.com/NasaatR/ChatGPT-Limit-Live/actions/workflows/check.yml/badge.svg)](https://github.com/NasaatR/ChatGPT-Limit-Live/actions/workflows/check.yml)
-![Release v2.0.0](https://img.shields.io/badge/release-v2.0.0-181818?style=flat-square&labelColor=353535)
+![Release v2.1.0](https://img.shields.io/badge/release-v2.1.0-181818?style=flat-square&labelColor=353535)
 ![Chrome MV3](https://img.shields.io/badge/Chrome-Manifest%20V3-181818?style=flat-square&labelColor=353535)
 ![Dependencies Zero](https://img.shields.io/badge/dependencies-0-181818?style=flat-square&labelColor=353535)
 ![License MIT](https://img.shields.io/badge/license-MIT-181818?style=flat-square&labelColor=353535)
 
-Chrome MV3 extension displaying the shared **Work / Codex / Excel** allowance on ChatGPT — in the Chrome toolbar, popup, and floating on-page widget — with **Weekly** and **5-hour** windows, **GPT-6.3 Astra** / **Fast 1.5x** context, expiring **Saved resets** countdowns, strict pure `R=G=B` monochrome rendering, and account isolation.
+Track the **Work / Codex / Excel** allowance in the Chrome toolbar, popup and on-page widget. Compare accounts, see how long the remaining allowance might last and check when a **Full reset** expires. The extension reads the percentages supplied by ChatGPT. It never counts prompts, sends messages or uses a reset.
 
-**[Download v2.0.0 ZIP](https://github.com/NasaatR/ChatGPT-Limit-Live/raw/refs/heads/main/downloads/ChatGPT-Limit-Live-v2.0.0.zip)** · [Русская инструкция](README.ru.md) · [Round 1 verification](ASTRA_CHANGES.md) · [Changelog](CHANGELOG.md) · [Research notes](RESEARCH.md)
+**[Download v2.1.0 ZIP](https://github.com/NasaatR/ChatGPT-Limit-Live/raw/refs/heads/main/downloads/ChatGPT-Limit-Live-v2.1.0.zip)** · [Install & Update](#install--update) · [Русская инструкция](README.ru.md) · [Round 2 verification](ASTRA_CHANGES_R2.md) · [Changelog](CHANGELOG.md) · [Research notes](RESEARCH.md)
 
-> **Scope:** Displays server-reported percentages for the selected account's shared **Work / Codex / Excel** pool (`/backend-api/wham/usage`, `/backend-api/wham/rate-limit-reset-credits`). Plain Chat and Instant do not draw from this pool. No prompts are counted locally. Unofficial, MIT-licensed, unpacked ZIP install.
+## Compare profiles
 
----
+1. Open ChatGPT and wait for the first reading. Switch accounts or workspaces in ChatGPT and wait for another reading. The popup compares profiles observed within the same Chrome session.
+2. **Selected** marks the account supplying the detailed meters. **Live** identifies another fresh open tab. **Cached** shows the last reading and check time. If a window has already refreshed, the comparison shows a dash until a new reading arrives. The summary shortcut copies only the selected account.
+3. **Settings → App → Compare profiles** clears the list when turned off. This switch applies to this browser session. Re-enabling it rebuilds comparisons from open tabs. Incognito tabs are excluded. Sign-out clears comparisons.
 
-## Preview
+Each card uses a generic label such as **Personal**, **Work**, or **Profile**. A number distinguishes accounts in the same category. Up to six readings are retained in session storage for less than 48 hours. A cached profile can still show a ticking deadline while its percentage stays unchanged. Check the selected workspace before using a reset.
 
-| Popup Overview | Settings & Live Preview | On-Page Dual Circles & Hover Card |
-|---|---|---|
-| ![Popup Overview](assets/popup-overview.png) | ![Settings Live Preview](assets/popup-settings.png) | ![On-Page Dual Circles & Hover Card](assets/widget-hover.png) |
+## Read the meters
 
----
-
-## Read the Meters
-
-- **Unified Work / Codex / Excel Pool:** **Weekly** and **5 hours** show separate windows on the same shared pool. The 5-hour mini widget appears only when the server reports an explicit 5-hour window; weekly-only accounts stay on a single meter. Separate additional limits remain separate.
-- **GPT-6.3 Astra & Fast 1.5x Context:** Displayed when allowlisted metadata is present in the usage payload. **Fast 1.5x** describes response speed only — percentages, thresholds, and pacing are never rescaled locally.
-- **Saved Resets & Expiry Urgency:** Shows the server count, nearest deadlines first, local **Use by** timestamp, and countdown. Recognized full resets localize as **Full reset (Weekly + 5 hr)** / **Полный сброс (неделя + 5 ч)**. Below **48 hours** a clock icon and subtle highlight appear; below **24 hours** the countdown switches to high-contrast urgency. Expired and unknown dates have explicit labels, and the toolbar picks the nearest upcoming deadline.
-- **Open Usage:** Opens [ChatGPT Usage](https://chatgpt.com/settings/usage) to verify your workspace and confirm any reset directly in ChatGPT. The extension is strictly read-only and never consumes resets.
-- **Pure `R=G=B` Monochrome:** Dark, Light, and Auto themes render strictly neutral monochrome surfaces, full borders (zero colored left accent bars), grayscale badges, and non-color warning cues (`!` / `!!`, underline/dashed indicators). Custom RGB values stay editable and survive export/import losslessly.
-- **Pace Marker & Toolbar Badge:** Linear time marker and steady-rate forecast on meters, plus configurable **Toolbar badge** (`Weekly (7d)` / `5-hour (5h)` / `Lowest`). A `?` badge indicates stale data.
+- **Weekly** and **5 hours** are separate limits on the same pool. The short meter appears only when the server reports it. Additional limits stay separate. A toolbar badge can follow the weekly, five-hour or lowest remaining window. A question mark flags stale data.
+- **GPT-6.3 Astra** and the **Fast 1.5x** speed indicator appear when recognized metadata is present. Speed never multiplies a percentage or a forecast. **Instant** is marked as zero usage of the shared pool. The displayed pool balance can reflect other work.
+- **Recent** is the measured decline in percentage points per hour over the last 5–60 minutes. **Avg** uses the elapsed part of this window when there is enough data. A forecast shows approximate time to exhaustion or the time to the next automatic refresh if it comes first. Flat or stale samples do not produce a speculative ETA.
+- **Saved resets** shows the server count, local **Use by** dates and a live countdown. The nearest upcoming full reset gains a clock and outline below 48 hours, then high contrast below 24 hours. An unknown deadline stays unknown. The advisor compares the deadline with each window’s projected exhaustion and automatic refresh. Choose **Settings → Widget → Burn rate and reset advice** to hide forecasts and hints.
+- **Open Usage** opens [ChatGPT Usage](https://chatgpt.com/settings/usage). Review the workspace and confirm any action directly in ChatGPT. The read-only integration relies on undocumented response formats.
+- **Light, dark and automatic themes** use equal RGB channels, full borders and non-color warning cues. RGB overrides remain editable and round-trip through backups.
 
 ---
 
@@ -51,7 +47,7 @@ Global shortcuts are automatically suspended while typing in inputs, composing t
 
 ## Settings & Numeric Bounds
 
-Choose **Circle**, **Pill**, or **Toolbar only** in Overview. Sliders provide convenient rails, while exact numeric inputs dynamically expand beyond preset stops; widgets and cards automatically fit within the visible viewport while retaining saved values.
+Choose **Circle**, **Pill**, or **Toolbar only** in Overview. Sliders provide convenient rails, while exact numeric inputs dynamically expand beyond preset stops. Widgets and cards automatically fit within the visible viewport while retaining saved values.
 
 | Setting | Default | Slider Rail | Exact Input Limits |
 |---|---:|---|---|
@@ -59,7 +55,7 @@ Choose **Circle**, **Pill**, or **Toolbar only** in Overview. Sliders provide co
 | **Arc width** | `5 px` | `1–12 px` | `0.5 px` up to `floor(diameter / 4) / 2` |
 | **Number size** | `34%` | `22–48%` | `10%` or larger (auto-fitted inside ring) |
 | **Background opacity** | `100%` | `0–100%` | `0–100%` |
-| **Warning / Critical** | `30%` / `10%` | `10–60%` / `5–30%` | `0–95%` / `0–90%` (`Critical <= Warning`; `0` disables) |
+| **Warning / Critical** | `30%` / `10%` | `10–60%` / `5–30%` | `0–95%` / `0–90%` (`Critical <= Warning`, `0` disables) |
 | **Hover text / width** | `14 px` / `300 px` | `12–20 px` / `240–420 px` | From `9 px` / `160 px` |
 | **Hover delay** | `250 ms` | `0–1500 ms` | `0–2,147,483,647 ms` |
 | **Refresh interval** | `30 s` | `30–300 s` | `30–2,147,483 s` (hidden tabs `>= 120 s`) |
@@ -68,23 +64,24 @@ Choose **Circle**, **Pill**, or **Toolbar only** in Overview. Sliders provide co
 
 ## Backups & Privacy
 
-- **Settings → Backup:** Supports **Copy appearance**, **Copy all JSON**, **Paste clipboard**, **Paste / Edit JSON** (live pre-flight validation), **Export file** / **Import file** (up to 64 KB), **Undo**, and a **Personal default preset**. Appearance imports preserve language, corner, drag coordinates, badge source, and polling interval. Full backward compatibility with `v4`, `v5`, and `v6` backups inside the v1 envelope.
-- **Minimal Permissions:** Requests only `storage` and `alarms`, scoped exclusively to `https://chatgpt.com/*`. Session tokens stay in memory, local cache uses hashed account/workspace keys, settings exports contain zero credentials or usage data, and the page bridge observes lifecycle signals without inspecting request or response bodies. Zero external telemetry or dependencies.
+**Settings → Backup** supports **Copy appearance**, **Copy all JSON**, **Paste clipboard**, **Paste / Edit JSON** (live pre-flight validation), **Export file** / **Import file** (up to 64 KB), **Undo**, and a **Personal default preset**. Appearance imports preserve language, corner, drag coordinates, badge source, and polling interval. Full backward compatibility with `v4`, `v5`, and `v6` backups inside the v1 envelope.
+
+The manifest requests `storage` and `alarms`. Scripts run on `https://chatgpt.com/*`. Tokens stay in memory. A separate local polling cache holds readings and recent numeric samples keyed by a digest of the user and workspace. Writes retain up to eight entries from the last hour. Settings backups exclude usage, tokens, profile keys and identifiers. There is no external telemetry.
 
 ---
 
 ## Install & Update
 
-1. Download and extract **[ChatGPT-Limit-Live-v2.0.0.zip](https://github.com/NasaatR/ChatGPT-Limit-Live/raw/refs/heads/main/downloads/ChatGPT-Limit-Live-v2.0.0.zip)** into a permanent folder.
+1. Download and extract **[ChatGPT-Limit-Live-v2.1.0.zip](https://github.com/NasaatR/ChatGPT-Limit-Live/raw/refs/heads/main/downloads/ChatGPT-Limit-Live-v2.1.0.zip)** to a permanent folder.
 2. Open `chrome://extensions` in Chrome 111+, enable **Developer mode**, click **Load unpacked**, and select the **`extension`** subfolder containing `manifest.json`.
 3. Reload open `chatgpt.com` tabs and pin **ChatGPT Limit Live** in Chrome's toolbar.
-4. To update an existing unpacked install without losing settings: replace files inside the same `extension` folder, click **Reload** on the extension card, and refresh open ChatGPT tabs. *(Export a full backup beforehand if desired.)*
+4. To keep your settings during an update, replace files inside the same `extension` folder, click **Reload** on the extension card, and refresh open ChatGPT tabs. *(Export a full backup beforehand if desired.)*
 
 ---
 
 ## Development & Verification
 
-Requires Node.js 20+ and Python 3 (zero runtime dependencies or build step):
+Use Node.js 20+ and Python 3. The extension requires no runtime dependencies or build step.
 
 ```sh
 npm run check
@@ -92,12 +89,12 @@ npm test
 python package.py
 ```
 
-Optional headless Chromium suite (requires Playwright and Chromium; set `CHROMIUM_PATH` to target a custom binary):
+The headless suite requires Playwright and Chromium. Set `CHROMIUM_PATH` to select a custom binary.
 
 ```sh
 npm run test:browser
 ```
 
-- **Automated Checks:** `npm run check` passes all 10 runtime scripts; `npm test` passes **232/232** unit and integration tests (`0` warnings/deprecations) including 24 Astra Round 1 regression tests; `npm run test:browser` verifies **120** popup views across `320–400 px`, EN/RU, Light/Dark, WCAG 1.4.12 text spacing, reduced motion, physical shortcuts, exact inputs, widget focus/tooltips, and exact pixel-level `R=G=B` monochrome rendering. See [ASTRA_CHANGES.md](ASTRA_CHANGES.md) for verification details and limits.
+Verification covered 10 runtime scripts, 266 unit and integration tests, 120 base popup views and 24 paired-profile views. Chromium used synthetic responses and simulated extension APIs. See [test details and limits](ASTRA_CHANGES_R2.md).
 
 Maintained by [NasaatR](https://github.com/NasaatR) · [Repository](https://github.com/NasaatR/ChatGPT-Limit-Live) · [MIT License](LICENSE). Unofficial, not affiliated with OpenAI.

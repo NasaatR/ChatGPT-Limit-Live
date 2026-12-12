@@ -27,11 +27,87 @@ async function ensureAlarmOnce(){
     alarmChecked=true;
   }catch{}
 }
+// Compare only verified, top-level snapshots. The browser session owns
+// the digest -> slot association. Neither digest nor tab ID is a UI label.
+const PROFILE_TTL=48*3600000,MAX_PROFILES=6;
+const validKey=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
+function unpackProfiles(rows,now){
+  const profiles=[];
+  if(Array.isArray(rows)){
+    for(const entry of rows.slice(0,MAX_PROFILES)){
+      if(!validKey(entry?.key)||profiles.some(p=>p.key===entry.key))continue;
+      const state=C.publicSnapshot(entry.state);
+      if(!state.usage||state.status!=='current'||!state.updatedAt||state.updatedAt>now+2000||now-state.updatedAt>=PROFILE_TTL)continue;
+      profiles.push({key:entry.key,state});
+    }
+  }
+  return profiles;
+}
+function remember(data,key,state){
+  const now=Date.now();
+  if(!data.remember||!validKey(key)||state.status!=='current'||!state.usage||
+      !state.updatedAt||state.updatedAt>now+2000||now-state.updatedAt>=PROFILE_TTL)return;
+  // Retain just the shared windows and reset data, never other quota names.
+  const row={...state,usage:{...state.usage,additional:[]}};
+  const found=data.profiles.find(p=>p.key===key);
+  if(found){
+    if(row.updatedAt>found.state.updatedAt)found.state=row;
+    return;
+  }
+  if(data.profiles.length>=MAX_PROFILES){
+    const oldest=data.profiles.reduce((a,b)=>a.state.updatedAt<=b.state.updatedAt?a:b);
+    if(oldest.state.updatedAt>row.updatedAt)return;
+    data.profiles.splice(data.profiles.indexOf(oldest),1);
+  }
+  data.profiles.push({key,state:row});
+}
+function overview(data,activeTabId){
+  const tabId=hasTab(data.tabs,activeTabId)?activeTabId:data.selected;
+  const tab=hasTab(data.tabs,tabId)?data.tabs[tabId]:null;
+  let state=tab?.state??null;
+  const profiles=[];
+  // Avoid briefly rendering the previous account on logout or navigation.
+  if(data.remember&&(!tab||tab.profileKey&&state?.usage)){
+    const rows=data.profiles.slice();
+    if(tab){
+      const index=rows.findIndex(p=>p.key===tab.profileKey);
+      if(index<0){
+        if(!state.updatedAt||Date.now()-state.updatedAt>=PROFILE_TTL)rows.length=0;
+        else rows.unshift({key:tab.profileKey,state});
+      }else if(state.status==='current'&&rows[index].state.updatedAt>state.updatedAt){
+        // A second tab already reported a newer reading for this same account.
+        state={...rows[index].state,usage:{...rows[index].state.usage,additional:state.usage.additional}};
+      }
+    }
+    const counts=new Map();
+    for(const row of rows.slice(0,MAX_PROFILES)){
+      const kind=C.profileKind(row.state.usage);
+      const number=(counts.get(kind)||0)+1;
+      counts.set(kind,number);
+      const active=tab?.profileKey===row.key;
+      const connected=Object.values(data.tabs).some(t=>t.profileKey===row.key&&t.state?.status==='current'&&t.state.updatedAt===row.state.updatedAt);
+      profiles.push({kind,number,active,connected,state:active?state:row.state});
+    }
+  }
+  return {tabId:state?Number(tabId):null,state,profiles,remember:data.remember};
+}
+
+
 async function load(){
   if(!langLoaded)langLoaded=await syncLanguage();
   await ensureAlarmOnce();
   const saved=(await chrome.storage.session.get(KEY))[KEY];
-  return saved&&typeof saved==='object'?{selected:saved.selected??null,tabs:saved.tabs&&typeof saved.tabs==='object'?saved.tabs:{}}:{selected:null,tabs:{}};
+  const tabs={};
+  for(const [id,t] of Object.entries(saved?.tabs??{})){
+    if(!/^\d+$/.test(id)||!t)continue;
+    tabs[id]={state:C.publicSnapshot(t.state),seenAt:t.seenAt,loadingSince:t.loadingSince,
+      profileKey:validKey(t.profileKey)?t.profileKey:null};
+  }
+  const remember=saved?.remember!==false;
+  const profiles=remember?unpackProfiles(saved?.profiles,Date.now()):[];
+  const data={selected:saved?.selected??null,tabs,remember,profiles};
+  if(saved?.profiles?.length>profiles.length)await store(data);
+  return data;
 }
 async function store(data){await chrome.storage.session.set({[KEY]:data});}
 const deadlineFormats=new Map();
@@ -73,7 +149,7 @@ async function paint(state={},tabId){
   const speeds={fast:'Fast 1.5x',standard:ru?'Стандартная':'Standard',ultrafast:'Ultrafast'};
   const model=[context.model,speeds[context.speed]].filter(Boolean).join(' · ');
   const pool=ru?'Общий лимит':'Shared allowance';
-  const excluded=ru?'Chat / Instant не расходует этот лимит':'Chat / Instant excluded';
+  const excluded=ru?'Chat / Instant · расход общего лимита 0':'Chat / Instant · 0 shared usage';
   const title=w?[
     `Limit Live · ${metricWord} ${exact}${extra}${badge.stale?' · '+(ru?'данные устарели':'stale data'):''}`,
     model,excluded,resetLine(state.usage?.resets,locale,now),
@@ -122,24 +198,53 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
   if(message?.type==='limit-live-snapshot'&&trustedContent(sender)){
     enqueue(async()=>{
       const data=await load(),id=sender.tab.id;
-      data.tabs[id]={state:C.snapshot(message.state),seenAt:Date.now()};
+      const state=C.publicSnapshot(message.state);
+      if(sender.tab.incognito){
+        await paint(state,id);
+        respond({ok:true});
+        return;
+      }
+      const old=data.tabs[id];
+      const profileKey=state.usage&&validKey(message.profileKey)?message.profileKey:null;
+      if(state.status==='signedOut'){
+        // Do not resurrect closed profiles after a sign-out and tab close.
+        data.profiles=[];
+      }
+      const delayed=profileKey&&old?.profileKey===profileKey&&state.status==='current'&&
+        old.state.status==='current'&&old.state.updatedAt>state.updatedAt;
+      if(!delayed)data.tabs[id]={state,profileKey,seenAt:Date.now()};
+      if(!delayed)remember(data,profileKey,state);
       if(message.foreground===true||data.selected===null)data.selected=id;
       const entries=Object.entries(data.tabs);
-      if(entries.length>32)data.tabs=Object.fromEntries(entries.sort((a,b)=>b[1].seenAt-a[1].seenAt).slice(0,32));
+      if(entries.length>32)data.tabs=Object.fromEntries(entries.sort((a,b)=>
+        (Number(b[0])===id)-(Number(a[0])===id)||b[1].seenAt-a[1].seenAt).slice(0,32));
       for(const key of painted.keys())if(key!=='global'&&!hasTab(data.tabs,key))painted.delete(key);
       if(!hasTab(data.tabs,data.selected))data.selected=id;
       await store(data);await paint(data.tabs[id].state,id);await paint(data.tabs[data.selected]?.state);
       respond({ok:true});
     }).catch(()=>respond({ok:false}));return true;
   }
-  if(message?.type==='limit-live-overview'&&trustedPopup(sender)){
-    enqueue(async()=>{const data=await load();const tabId=hasTab(data.tabs,message.activeTabId)?message.activeTabId:data.selected;const state=hasTab(data.tabs,tabId)?data.tabs[tabId].state:null;await paint((hasTab(data.tabs,data.selected)?data.tabs[data.selected].state:null)||{status:'offline'});respond({tabId:state?Number(tabId):null,state});}).catch(()=>respond({tabId:null,state:null}));return true;
+  if((message?.type==='limit-live-overview'||message?.type==='limit-live-compare')&&trustedPopup(sender)){
+    enqueue(async()=>{
+      if(message.incognito===true){respond({tabId:null,state:null,profiles:[],remember:false});return;}
+      const data=await load();
+      if(message.type==='limit-live-compare'){
+        if(typeof message.enabled!=='boolean'){respond({ok:false});return;}
+        data.remember=message.enabled;
+        data.profiles=[];
+        if(data.remember)for(const t of Object.values(data.tabs))remember(data,t.profileKey,t.state);
+        await store(data);
+      }
+      await paint((hasTab(data.tabs,data.selected)?data.tabs[data.selected].state:null)||{status:'offline'});
+      respond({ok:true,...overview(data,message.activeTabId)});
+    }).catch(()=>respond({ok:false,tabId:null,state:null,profiles:[]}));
+    return true;
   }
   return false;
 });
 chrome.tabs.onActivated.addListener(info=>fire(async()=>{const data=await load();if(hasTab(data.tabs,info.tabId)){data.selected=info.tabId;await store(data);await paint(data.tabs[info.tabId].state);}}));
 chrome.tabs.onRemoved.addListener(id=>fire(async()=>{const data=await load();if(!hasTab(data.tabs,id))return;delete data.tabs[id];painted.delete(id);if(Number(data.selected)===id)data.selected=pickNewest(data.tabs);await store(data);await paint((hasTab(data.tabs,data.selected)?data.tabs[data.selected].state:null)||{status:'offline'});}));
-chrome.tabs.onUpdated.addListener((id,change)=>{if(change.status!=='loading')return;fire(async()=>{const data=await load();if(!hasTab(data.tabs,id))return;painted.delete(id);data.tabs[id].state=C.snapshot({status:'loading'});data.tabs[id].loadingSince=Date.now();await store(data);await paint(data.tabs[id].state,id).catch(()=>{});if(Number(data.selected)===id)await paint(data.tabs[id].state);});});
+chrome.tabs.onUpdated.addListener((id,change)=>{if(change.status!=='loading')return;fire(async()=>{const data=await load();if(!hasTab(data.tabs,id))return;painted.delete(id);data.tabs[id].state=C.snapshot({status:'loading'});data.tabs[id].profileKey=null;data.tabs[id].loadingSince=Date.now();await store(data);await paint(data.tabs[id].state,id).catch(()=>{});if(Number(data.selected)===id)await paint(data.tabs[id].state);});});
 chrome.storage.onChanged?.addListener((changes,area)=>{if(area==='local'&&changes.limitLiveSettings){applySettings(changes.limitLiveSettings.newValue);langLoaded=true;fire(async()=>repaint(await load()));}});
 async function ensure(){await chrome.alarms.create('limit-live-freshness',{periodInMinutes:1});alarmChecked=true;await repaint(await load());}
 chrome.alarms.onAlarm.addListener(alarm=>{if(alarm.name==='limit-live-freshness')fire(async()=>repaint(await load()));});

@@ -12,7 +12,7 @@ let nativeResetRevision=0,checkedResetRevision=0;
 function publicState(){
   const state=monitor.state;
   if(!cachedPublicState||cachedUsage!==state.usage||cachedStatus!==state.status||cachedAt!==state.updatedAt||cachedInterval!==cfg.interval){
-    cachedUsage=state.usage;cachedStatus=state.status;cachedAt=state.updatedAt;cachedInterval=cfg.interval;cachedPublicState=C.snapshot({...state,interval:cfg.interval});
+    cachedUsage=state.usage;cachedStatus=state.status;cachedAt=state.updatedAt;cachedInterval=cfg.interval;cachedPublicState=C.publicSnapshot({...state,interval:cfg.interval});
   }
   return cachedPublicState;
 }
@@ -21,7 +21,9 @@ function publish(force=false){
   const state=publicState(),foreground=!document.hidden&&(document.hasFocus?.()??true),badge=C.badge(state,Date.now(),cfg).text;
   if(!force&&lastPublished?.state===state&&lastPublished.foreground===foreground&&lastPublished.badge===badge)return;
   const publication={state,foreground,badge};lastPublished=publication;
-  try{const pending=chrome.runtime.sendMessage({type:'limit-live-snapshot',state,foreground});pending?.catch(()=>{if(lastPublished===publication)lastPublished=null;});}catch{if(lastPublished===publication)lastPublished=null;}
+  // This digest is for the worker only. It never enters the public snapshot.
+  const profileKey=state.usage&&!chrome.extension?.inIncognitoContext?monitor.state.profileKey:undefined;
+  try{const pending=chrome.runtime.sendMessage({type:'limit-live-snapshot',state,foreground,profileKey});pending?.then?.(reply=>{if(reply?.ok===false&&lastPublished===publication)lastPublished=null;},()=>{if(lastPublished===publication)lastPublished=null;});}catch{if(lastPublished===publication)lastPublished=null;}
 }
 const alive=()=>{try{return !!chrome.runtime.id}catch{return false}};
 function stop(){
@@ -48,7 +50,8 @@ async function json(path,headers={},signal,timeoutMs=12000){
   } finally {signal?.removeEventListener('abort',abort);timeout.removeEventListener('abort',abort);}
 }
 // Persist only an allowlisted usage schema. Never persist session, token, email or raw response.
-function wire(n){
+function wire(usage){
+  const n=C.publicSnapshot({usage}).usage;
   const pool=rows=>Object.fromEntries(rows.map((w,i)=>[i?'secondary_window':'primary_window',{limit_window_seconds:w.seconds,used_percent:w.used,reset_at:w.resetAt===null?null:w.resetAt/1000}]));
   return {plan_type:n.plan,...C.modelInfo(n),rate_limit:pool(n.windows),additional_rate_limits:n.additional.map(p=>({limit_name:p.name,rate_limit:pool(p.windows)})),rate_limit_reset_credits:C.resetWire(n.resets)};
 }
@@ -60,14 +63,17 @@ async function usage(auth,signal){
   }
   const run=async()=>{
     if(signal.aborted)throw new DOMException('Aborted','AbortError');
-    const entries=await get('limitLiveCache')||{};const cached=entries[hash];
+    const privateTab=chrome.extension?.inIncognitoContext;
+    const entries=privateTab?{}:await get('limitLiveCache')||{};
+    const cached=entries[hash]?.version===2?entries[hash]:null;
     const resetRevision=nativeResetRevision,resetPending=resetRevision!==checkedResetRevision;
     if(!resetPending&&cached&&cached.at<=Date.now()&&Date.now()-cached.at<20000){
       try{
         const normalized=C.normalize(cached.raw);
         const crossed=at=>at!=null&&at>cached.at&&at<=Date.now();
         if(!normalized.windows.some(w=>crossed(w.resetAt))&&!normalized.resets?.details.some(c=>crossed(c.expiresAt))){
-          return {normalized,updatedAt:cached.at};
+          C.observe(normalized.windows,cached.at,cached.history);
+          return {normalized,updatedAt:cached.at,profileKey:hash};
         }
       }catch{/* A corrupt or older cache entry is a miss. */}
     }
@@ -92,10 +98,25 @@ async function usage(auth,signal){
       }
     }
     if(signal.aborted)throw new DOMException('Aborted','AbortError');
-    const next=Object.fromEntries(Object.entries(entries).filter(([,v])=>typeof v?.at==='number'&&at-v.at<3600000).sort((a,b)=>b[1].at-a[1].at).slice(0,7));next[hash]={raw:wire(normalized),at,resetsCheckedAt};
-    try{await chrome.storage.local.set({limitLiveCache:next})}catch{/* Monitoring works without a cache. */}
-    checkedResetRevision=resetRevision;
-    return {normalized,updatedAt:at};
+    const history=C.observe(normalized.windows,at,cached?.history);
+    const commit=async()=>{
+      if(signal.aborted)return;
+      checkedResetRevision=resetRevision;
+      if(privateTab)return;
+      // Re-read under the same lock after session verification. A faster
+      // second tab may have committed a more recent response in the interim.
+      const write=async()=>{
+        const latest=await get('limitLiveCache')||{};
+        if(signal.aborted||latest[hash]?.version===2&&latest[hash].at>at)return;
+        const next=Object.fromEntries(Object.entries(latest).filter(([key,v])=>
+          key!==hash&&/^[a-f0-9]{64}$/.test(key)&&v?.version===2&&Number.isFinite(v.at)&&
+          v.at<=Date.now()&&Date.now()-v.at<3600000).sort((a,b)=>b[1].at-a[1].at).slice(0,7));
+        next[hash]={version:2,raw:wire(normalized),at,resetsCheckedAt,history};
+        await chrome.storage.local.set({limitLiveCache:next});
+      };
+      return navigator.locks?navigator.locks.request('chatgpt-limit-live-usage-v1',{signal},write):write();
+    };
+    return {normalized,updatedAt:at,profileKey:hash,commit};
   };
   return navigator.locks?navigator.locks.request('chatgpt-limit-live-usage-v1',{signal},run):run();
 }
