@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "ChatGPT Limit Live",
-  "version": "1.9.6",
+  "version": "2.0.0",
   "minimum_chrome_version": "111",
-  "description": "Automatically shows server-reported Work/Codex allowance on ChatGPT. Account-aware weekly and short-window meters.",
+  "description": "Shared Work, Codex and Excel allowance on ChatGPT. Weekly and 5-hour meters, GPT-6.3 Astra context and saved reset deadlines.",
   "permissions": [
     "storage",
     "alarms"

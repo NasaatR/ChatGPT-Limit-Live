@@ -15,7 +15,9 @@
         context=headers.get('chatgpt-account-id');
         if(context&&/^[\w-]{1,128}$/.test(context)&&context!==account){account=context;emit('context',account);}
         const method=String(init?.method||(input instanceof Request?input.method:'GET')).toUpperCase();
-        activity=method==='POST'&&/\/conversation(?:\/|$)|\/codex\//.test(url.pathname);
+        // Completion is only a wake-up hint. Never infer a debit or read
+        // a request body to distinguish plain Chat from Work.
+        activity=method==='POST'&&/\/(?:conversation|work|codex|excel)(?:\/|$)/.test(url.pathname);
         reset=method==='POST'&&url.pathname==='/backend-api/wham/rate-limit-reset-credits/consume';
       }
       session=url.origin===location.origin&&url.pathname==='/api/auth/session';

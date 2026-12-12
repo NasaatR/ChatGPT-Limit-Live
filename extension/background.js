@@ -34,8 +34,29 @@ async function load(){
   return saved&&typeof saved==='object'?{selected:saved.selected??null,tabs:saved.tabs&&typeof saved.tabs==='object'?saved.tabs:{}}:{selected:null,tabs:{}};
 }
 async function store(data){await chrome.storage.session.set({[KEY]:data});}
+const deadlineFormats=new Map();
+function resetLine(resets,locale,now){
+  if(!resets?.available)return '';
+  const count=(ru?'Сохранённые сбросы':'Saved resets')+' · '+resets.available;
+  const dates=resets.details.filter(c=>Number.isFinite(c.expiresAt)).map(c=>c.expiresAt);
+  if(!dates.length)return count;
+  // A stale credit must not obscure the next upcoming deadline.
+  const upcoming=dates.filter(at=>at>now);
+  if(!upcoming.length)return count+' · '+(ru?'Проверь сроки в ChatGPT':'Check dates in ChatGPT');
+  const at=Math.min(...upcoming);
+  let formatter=deadlineFormats.get(locale);
+  if(!formatter){
+    formatter=new Intl.DateTimeFormat(locale,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',timeZoneName:'short'});
+    deadlineFormats.set(locale,formatter);
+  }
+  const tone=C.expiryTone(at,now);
+  const minutes=Math.ceil((at-now)/60000);
+  const remaining=minutes<=60?minutes+(ru?' мин':' min'):Math.ceil(minutes/60)+(ru?' ч':' hr');
+  return count+' · '+(ru?'Использовать до ':'Use by ')+formatter.format(at)+
+    (tone==='soon'||tone==='urgent'?' · '+(ru?'осталось ':'')+remaining+(ru?'':' left'):'');
+}
 async function paint(state={},tabId){
-  const badge=C.badge(state,Date.now(),toolbarCfg),{primary,secondary}=C.selectWindows(state),w=C.selectBadgeWindow(state,toolbarCfg)||primary;
+  const now=Date.now(),badge=C.badge(state,now,toolbarCfg),{primary,secondary}=C.selectWindows(state),w=C.selectBadgeWindow(state,toolbarCfg)||primary;
   const other=w===primary?secondary:w===secondary?primary:null;
   const locale=ru?'ru':'en';
   let nf=numberFormats.get(locale);if(!nf){nf=new Intl.NumberFormat(locale,{maximumFractionDigits:1});numberFormats.set(locale,nf);}
@@ -48,11 +69,20 @@ async function paint(state={},tabId){
   const extra=other?` · ${shortLabel(other)} ${nf.format(metricVal(other))}%`:'';
   const time=state.updatedAt?tf.format(state.updatedAt):'';
   const metricWord=usedMode?(ru?'использовано':'used'):(ru?'осталось':'remaining');
-  const title=w?`Limit Live · ${metricWord} ${exact}${extra}${badge.stale?' · '+(ru?'данные устарели':'stale data'):''}\nWork / Codex${time?' · '+time:''}`:`Limit Live · ${ru?'открой ChatGPT для обновления лимитов':'open ChatGPT to update allowance'}`;
+  const context=C.modelInfo(state.usage);
+  const speeds={fast:'Fast 1.5x',standard:ru?'Стандартная':'Standard',ultrafast:'Ultrafast'};
+  const model=[context.model,speeds[context.speed]].filter(Boolean).join(' · ');
+  const pool=ru?'Общий лимит':'Shared allowance';
+  const excluded=ru?'Chat / Instant не расходует этот лимит':'Chat / Instant excluded';
+  const title=w?[
+    `Limit Live · ${metricWord} ${exact}${extra}${badge.stale?' · '+(ru?'данные устарели':'stale data'):''}`,
+    model,excluded,resetLine(state.usage?.resets,locale,now),
+    time?`${pool} · ${C.POOL} · ${time}`:`${pool} · ${C.POOL}`
+  ].filter(Boolean).join('\n'):`Limit Live · ${ru?'открой ChatGPT для обновления лимитов':'open ChatGPT to update allowance'}\n${C.POOL}`;
   const key=tabId??'global',signature=JSON.stringify([badge.text,badge.color,title]);
   if(painted.get(key)===signature)return;
   const target=tabId===undefined?{}:{tabId};
-  await Promise.all([chrome.action.setBadgeText({...target,text:badge.text}),chrome.action.setBadgeBackgroundColor({...target,color:badge.color}),chrome.action.setBadgeTextColor({...target,color:'#ffffff'}),chrome.action.setTitle({...target,title})]);
+  await Promise.all([chrome.action.setBadgeText({...target,text:badge.text}),chrome.action.setBadgeBackgroundColor({...target,color:C.gray(badge.color)}),chrome.action.setBadgeTextColor({...target,color:'#ffffff'}),chrome.action.setTitle({...target,title})]);
   painted.set(key,signature);
 }
 async function repaint(data){

@@ -8,11 +8,14 @@ class HoverDetails {
     const pinSet=new Set(pinTargets);
     for(const target of targets){
       let down=null;
-      on(target,'pointerenter',()=>{this.hovered=true;this.dismissed=false;this.active=target;this.schedule()});
+      // Closing an overlapping tip can itself synthesize pointerenter.
+      // Only a real exit, an explicit activation or a focus exit rearms it.
+      on(target,'pointerenter',()=>{this.hovered=true;this.active=target;this.schedule()});
       on(target,'pointerleave',()=>{this.hovered=false;this.dismissed=false;if(!this.pinned)this.scheduleHide()});
       on(target,'focusin',e=>{this.active=target;this.lastFocus=e?.target&&target.contains?.(e.target)?e.target:null;this.schedule()});
       on(target,'focusout',e=>{if(e?.relatedTarget&&(target.contains?.(e.relatedTarget)||this.tip.contains?.(e.relatedTarget)))return;this.dismissed=false;if(!this.pinned)this.scheduleHide()});
       on(target,'pointerdown',e=>{down=pinSet.has(target)?{x:e?.clientX??0,y:e?.clientY??0}:null;if(!this.pinned)this.hide()});
+      on(target,'pointercancel',()=>{down=null;this.hide()});
       on(target,'pointerup',e=>{
         if(down&&Math.hypot((e?.clientX??down.x)-down.x,(e?.clientY??down.y)-down.y)<3&&this.host.dataset.dragging!=='yes'){
           down=null;this.active=target;this.lastFocus=e?.target&&target.contains?.(e.target)?e.target:null;this.dismissed=false;
@@ -24,7 +27,7 @@ class HoverDetails {
       });
       if(pinSet.has(target)){
         on(target,'keydown',e=>{
-          if(e.key!=='Enter'&&e.key!==' ')return;
+          if(e.repeat||e.key!=='Enter'&&e.key!==' ')return;
           if(e.target?.matches?.('button,a,input,select,textarea,summary'))return;
           e.preventDefault();this.active=target;this.lastFocus=e?.target&&target.contains?.(e.target)?e.target:null;this.dismissed=false;
           if(this.pinned&&this.open)this.hide();
@@ -35,7 +38,7 @@ class HoverDetails {
     on(tip,'pointerenter',()=>{clearTimeout(this.hideTimer);this.hideTimer=null});
     on(tip,'pointerleave',()=>{if(!this.pinned)this.scheduleHide()});
     on(tip,'focusin',()=>{this.tipFocused=true;clearTimeout(this.hideTimer);this.hideTimer=null});
-    on(tip,'focusout',e=>{if(!e?.relatedTarget||!tip.contains?.(e.relatedTarget))this.tipFocused=false;if(e?.relatedTarget&&(tip.contains?.(e.relatedTarget)||targets.some(t=>t.contains?.(e.relatedTarget))))return;this.dismissed=false;if(!this.pinned)this.scheduleHide()});
+    on(tip,'focusout',e=>{if(!e?.relatedTarget||!tip.contains?.(e.relatedTarget))this.tipFocused=false;if(!this.open)return;if(e?.relatedTarget&&(tip.contains?.(e.relatedTarget)||targets.some(t=>t.contains?.(e.relatedTarget))))return;this.dismissed=false;if(!this.pinned)this.scheduleHide()});
     on(host,'keydown',e=>{if(e.key==='Escape'&&(this.open||this.showTimer!==null)){this.dismissed=true;this.hide(true);e.stopPropagation?.()}});
     this.onOutside=e=>{if(!this.pinned)return;const path=e?.composedPath?.()||[e?.target];if(!path.includes(this.host))this.hide();};
     this.onDocEscape=e=>{if(e.key==='Escape'&&(this.open||this.showTimer!==null)){this.dismissed=true;this.hide(true);}};
@@ -59,11 +62,32 @@ class HoverDetails {
   scheduleHide(){clearTimeout(this.showTimer);this.showTimer=null;clearTimeout(this.hideTimer);this.hideTimer=setTimeout(()=>this.hide(),140);}
   hide(restoreFocus=false){
     const returnFocus=restoreFocus&&this.tipFocused;
-    clearTimeout(this.showTimer);clearTimeout(this.hideTimer);this.showTimer=null;this.hideTimer=null;this.cancelPosFrame();this.pinned=false;this.open=false;this.tipFocused=false;this.tip.hidden=true;this.bindViewport(false);
+    clearTimeout(this.showTimer);clearTimeout(this.hideTimer);this.showTimer=null;this.hideTimer=null;this.cancelPosFrame();this.pinned=false;this.open=false;this.tipFocused=false;this.tip.hidden=true;this.bindViewport(false);this.tip.scrollTop=0;
     if(returnFocus){const target=(this.lastFocus&&this.lastFocus.isConnected!==false?this.lastFocus:null)||(this.active?.matches?.('[tabindex]')?this.active:this.active?.querySelector?.('[tabindex="0"]:not([hidden])'));target?.focus?.({preventScroll:true});}
   }
-  update(){if(!this.open)return;if(!this.allowed()){this.hide();return;}const markup=globalThis.LimitLiveUI.tooltipHTML(this.state(),this.settings());if(markup!==this.markup){this.tip.innerHTML=markup;this.markup=markup;}this.position();}
-  position(){if(!this.open)return;const view=window.visualViewport;const viewport={width:view?.width||window.innerWidth,height:view?.height||window.innerHeight,x:view?.offsetLeft||0,y:view?.offsetTop||0};const r=this.tip.getBoundingClientRect(),p=globalThis.LimitLiveCore.tooltipPlace(this.active.getBoundingClientRect(),{width:r.width,height:r.height},viewport);const left=p.x+'px',top=p.y+'px';if(left!==this.lastLeft){this.lastLeft=left;this.tip.style.setProperty('left',left);}if(top!==this.lastTop){this.lastTop=top;this.tip.style.setProperty('top',top);}}
+  update(){if(!this.open)return;if(!this.allowed()){this.hide();return;}const markup=globalThis.LimitLiveUI.tooltipHTML(this.state(),this.settings());if(markup!==this.markup){
+      const hadFocus=this.tipFocused,scroll=this.tip.scrollTop;
+      this.tip.innerHTML=markup;this.markup=markup;
+      if(hadFocus)this.tip.querySelector?.('.tip-usage')?.focus?.({preventScroll:true});
+      this.tip.scrollTop=scroll;
+    }this.position();}
+  position(){
+    if(!this.open)return;
+    const view=window.visualViewport;
+    const viewport={width:view?.width||window.innerWidth,height:view?.height||window.innerHeight,x:view?.offsetLeft||0,y:view?.offsetTop||0};
+    // Leave the focused widget visible. Scroll the card on short viewports.
+    const rect=this.active.getBoundingClientRect();
+    const above=rect.top-viewport.y-22;
+    const below=viewport.y+viewport.height-rect.top-rect.height-22;
+    const vertical=Math.floor(Math.max(above,below));
+    const maxHeight=Math.min(viewport.height-24,Math.max(112,vertical))+'px';
+    if(maxHeight!==this.lastHeight){this.lastHeight=maxHeight;this.tip.style.setProperty('max-height',maxHeight);}
+    const r=this.tip.getBoundingClientRect();
+    const p=globalThis.LimitLiveCore.tooltipPlace(rect,{width:this.tip.offsetWidth||r.width,height:this.tip.offsetHeight||r.height},viewport);
+    const left=p.x+'px',top=p.y+'px';
+    if(left!==this.lastLeft){this.lastLeft=left;this.tip.style.setProperty('left',left);}
+    if(top!==this.lastTop){this.lastTop=top;this.tip.style.setProperty('top',top);}
+  }
   destroy(){this.dismissed=true;this.hide();for(const off of this.cleanups)off();this.cleanups.length=0;}
 }
 globalThis.LimitLiveTooltip=HoverDetails;

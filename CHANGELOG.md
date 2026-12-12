@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.0 — 2026-12-12 · Astra Round 1
+
+- Show one shared Work / Codex / Excel allowance. Display reported GPT-6.3 Astra and Fast 1.5x context alongside unchanged server percentages.
+- Show full reset deadlines, localized countdowns and two urgency levels. Keep weekly-only accounts on a single meter.
+- Improve narrow layouts, focus, reduced motion and grayscale rendering. Preserve original RGB values and v4–v6 settings backups.
+- Extend numeric inputs beyond their rails and preserve related settings during double-click resets. Support physical EN/RU shortcuts and keypad digits.
+- Restore missing manifest icons. Add offline parser, migration, rendering and browser checks. See [Round 1 verification](ASTRA_CHANGES.md).
+
 ## 1.9.6 — 2026-11-30
 
 - **Viewport Height Clamping & Toolbar Title Polish:** Clamped popup root (`body` / `#app`) height with `max-height: min(600px, 100dvh)` so constrained viewports (`<= 568 px` height, e.g. `320×568`) keep `.popup-header` pinned when `#colorEditor.scrollIntoView()` runs, and omitted trailing `· ` in Chrome's toolbar tooltip title when `updatedAt` is absent (`0`).

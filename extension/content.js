@@ -50,7 +50,7 @@ async function json(path,headers={},signal,timeoutMs=12000){
 // Persist only an allowlisted usage schema. Never persist session, token, email or raw response.
 function wire(n){
   const pool=rows=>Object.fromEntries(rows.map((w,i)=>[i?'secondary_window':'primary_window',{limit_window_seconds:w.seconds,used_percent:w.used,reset_at:w.resetAt===null?null:w.resetAt/1000}]));
-  return {plan_type:n.plan,rate_limit:pool(n.windows),additional_rate_limits:n.additional.map(p=>({limit_name:p.name,rate_limit:pool(p.windows)})),rate_limit_reset_credits:C.resetWire(n.resets)};
+  return {plan_type:n.plan,...C.modelInfo(n),rate_limit:pool(n.windows),additional_rate_limits:n.additional.map(p=>({limit_name:p.name,rate_limit:pool(p.windows)})),rate_limit_reset_credits:C.resetWire(n.resets)};
 }
 async function usage(auth,signal){
   let hash=lastAuthHash;
@@ -62,21 +62,32 @@ async function usage(auth,signal){
     if(signal.aborted)throw new DOMException('Aborted','AbortError');
     const entries=await get('limitLiveCache')||{};const cached=entries[hash];
     const resetRevision=nativeResetRevision,resetPending=resetRevision!==checkedResetRevision;
-    if(!resetPending&&cached&&cached.at<=Date.now()&&Date.now()-cached.at<20000){try{return {normalized:C.normalize(cached.raw),updatedAt:cached.at}}catch{}}
+    if(!resetPending&&cached&&cached.at<=Date.now()&&Date.now()-cached.at<20000){
+      try{
+        const normalized=C.normalize(cached.raw);
+        const crossed=at=>at!=null&&at>cached.at&&at<=Date.now();
+        if(!normalized.windows.some(w=>crossed(w.resetAt))&&!normalized.resets?.details.some(c=>crossed(c.expiresAt))){
+          return {normalized,updatedAt:cached.at};
+        }
+      }catch{/* A corrupt or older cache entry is a miss. */}
+    }
     const headers={'authorization':'Bearer '+auth.token,'chatgpt-account-id':auth.account};
     const raw=await json('/backend-api/wham/usage',headers,signal);
     const normalized=C.normalize(raw);const at=Date.now();let resetsCheckedAt=0;
-    if(normalized.resets?.available>0){
+    if(normalized.resets?.available>0&&normalized.resets.detailsKnown&&
+       normalized.resets.details.length>=normalized.resets.available&&normalized.resets.details.every(c=>c.expiresAt!==null)){
+      resetsCheckedAt=at; // The usage response already contains complete deadlines.
+    }else if(normalized.resets?.available>0){
       let previous=null;try{previous=C.normalize(cached?.raw).resets}catch{}
       // Recheck once when a cached credit reaches its expiry, even if the count lags.
       const checkedAt=typeof cached?.resetsCheckedAt==='number'?cached.resetsCheckedAt:0;
       const crossedExpiry=previous?.details.some(c=>c.expiresAt!==null&&c.expiresAt>checkedAt&&c.expiresAt<=at);
       if(!resetPending&&checkedAt>0&&checkedAt<=at&&at-checkedAt<300000&&!crossedExpiry&&previous?.available===normalized.resets.available){
         resetsCheckedAt=cached.resetsCheckedAt;
-        if(previous.detailsKnown)normalized.resets=previous;
+        if(previous.detailsKnown&&!normalized.resets.details.length)normalized.resets=previous;
       }else{
         resetsCheckedAt=at;
-        try{const details=C.resetCredits(await json('/backend-api/wham/rate-limit-reset-credits',headers,signal,3000));if(details)normalized.resets=details;}
+        try{const details=C.resetCredits(await json('/backend-api/wham/rate-limit-reset-credits',headers,signal,3000));if(details&&details.available===normalized.resets.available&&details.detailsKnown&&details.details.length>=normalized.resets.details.length)normalized.resets=details;}
         catch{/* Counts and ordinary usage remain available if the optional details endpoint fails. */}
       }
     }
@@ -99,10 +110,18 @@ async function refresh(){
   if(stopped)return;if(!alive()){stop();return;}
   clearTimeout(pollTimer);
   if(!navigator.onLine){monitor.emit({status:'offline'});schedule();return;}
+  const revision=nativeResetRevision;
   lastAttempt=Date.now();await monitor.refresh();schedule();
+  // A hint arriving during a slow in-flight GET must not be lost.
+  if(!stopped&&revision!==nativeResetRevision&&nativeResetRevision!==checkedResetRevision)request(0);
 }
 function schedule(){clearTimeout(pollTimer);if(!stopped)pollTimer=setTimeout(refresh,Math.max((document.hidden?Math.max(120,cfg.interval):cfg.interval)*1000,monitor.state.retryAt-Date.now()));}
-function setText(node,value){if(node.textContent!==value)node.textContent=value;}
+function setText(node,value){
+  if(node.textContent===value)return;
+  const previous=node.textContent;
+  node.textContent=value;
+  if(previous?.includes('%')&&value.includes('%'))UI.animateValue(node);
+}
 function setData(node,key,value){if(node.dataset[key]!==value)node.dataset[key]=value;}
 function setAttr(node,key,value){
   let map=attrCache.get(node);if(!map){map=new Map();attrCache.set(node,map);}
@@ -113,7 +132,7 @@ function paintOrb(orbEl,percentEl,tagEl,svgEl,trackEl,progressEl,model,diameter,
   for(const circle of [progressEl,trackEl]){setAttr(circle,'cx',diameter/2);setAttr(circle,'cy',diameter/2);setAttr(circle,'r',(diameter-ringWidth)/2);setAttr(circle,'stroke-width',ringWidth);}
   setAttr(progressEl,'transform',`rotate(-90 ${diameter/2} ${diameter/2})`);setAttr(progressEl,'stroke-linecap',cfg.roundCaps&&model.progress<100?'round':'butt');
   setAttr(progressEl,'stroke-dashoffset',model.offset);setAttr(progressEl,'visibility',model.progress>0?'visible':'hidden');setAttr(trackEl,'visibility',cfg.track?'visible':'hidden');
-  setData(orbEl,'stale',model.stale?'yes':'no');setData(orbEl,'shadow',cfg.shadow?'yes':'no');setData(orbEl,'tone',tone);setData(orbEl,'zero',model.progress===0&&!model.stale?'yes':'no');
+  setData(orbEl,'stale',model.stale?'yes':'no');setData(orbEl,'shadow',cfg.shadow?'yes':'no');setData(orbEl,'tone',tone);setData(orbEl,'zero',model.remaining===0&&!model.stale?'yes':'no');
   if(tagEl){tagEl.hidden=!showTag||!model.tag;if(!tagEl.hidden)setText(tagEl,model.tag);}
 }
 function render(){
@@ -127,14 +146,23 @@ function render(){
   const primaryTone=cfg.adaptiveColors&&primary?model.tone:'normal';
   const miniTone=cfg.adaptiveColors&&mini?mini.tone:'normal';
   setData(host,'dual',dual?'yes':'no');
+  setData(host,'tags',dual&&cfg.showPeriodTags?'yes':'no');
+  setAttr(refs.orbTooltip,'aria-label',t.pool+' · '+C.POOL);
+  for(const el of [refs.orb,refs.orbMini]){
+    setAttr(el,'role',cfg.tooltip?'button':'group');
+    setAttr(el,'aria-haspopup',cfg.tooltip?'dialog':'false');
+    setAttr(el,'aria-description',t.drag);
+  }
   css('--orb-text',colors.percent);css('--orb-bg',colors.background+Math.round(cfg.backgroundOpacity*2.55).toString(16).padStart(2,'0'));
   css('--orb-ring',primary?UI.ringToneColor(primary.remaining,cfg,colors):colors.ring);
   css('--mini-ring',mini&&secondary?UI.ringToneColor(secondary.remaining,cfg,colors):colors.ring);
   css('--orb-warning',colors.warning);css('--orb-critical',colors.critical);
   css('--orb-track',colors.track);css('--pill-bg',colors.pill);css('--pill-text',colors.pillText);css('--tip-bg',colors.tooltip);css('--tip-text',colors.tooltipText);css('--tip-border',colors.tooltipBorder);
   css('--tip-font',cfg.tooltipFontSize+'px');css('--tip-width',cfg.tooltipWidth+'px');
-  css('--number-scale',cfg.numberScale);css('--number-weight',cfg.fontWeight);css('--ring-px',cfg.ringWidth+'px');css('--text-factor',Math.max(1.5,model.percent.length*.58));
-  css('--mini-diameter',miniSize.diameter+'px');css('--mini-ring-px',miniSize.ringWidth+'px');css('--mini-text-factor',Math.max(1.5,(mini?.percent||'…').length*.58));
+  css('--text-space',1-2*cfg.ringWidth/cfg.diameter);
+  css('--mini-text-space',1-2*miniSize.ringWidth/miniSize.diameter);
+  css('--number-scale',cfg.numberScale);css('--number-weight',cfg.fontWeight);css('--ring-px',cfg.ringWidth+'px');css('--text-factor',Math.max(2.15,model.percent.length*.64+.22));
+  css('--mini-diameter',miniSize.diameter+'px');css('--mini-ring-px',miniSize.ringWidth+'px');css('--mini-text-factor',Math.max(2.15,(mini?.percent||'…').length*.64+.22));
   const showTags=dual&&cfg.showPeriodTags;
   paintOrb(refs.orb,refs.orbPercent,refs.orbTag,refs.ringSvg,refs.ringTrack,refs.ringProgress,model,cfg.diameter,cfg.ringWidth,showTags,primaryTone);
   setData(refs.orbSlot,'tone',primaryTone);
@@ -147,6 +175,7 @@ function render(){
   }
   setAttr(refs.pillShell,'aria-label',t.drag);setAttr(refs.pill,'aria-label',model.title.replace(/\n/g,'. ')+'. '+t.expand);
   setData(refs.pillShell,'tone',primaryTone);
+  setData(refs.pillShell,'zero',primary&&primary.remaining===0&&!model.stale?'yes':'no');
   const status=state.usage&&model.stale?t.stale:UI.t[state.status]||t.loading;
   setText(refs.pill,primary?`${model.label} · ${model.percent}${model.stale?' · ?':''}`:status);
   pillRing?.update(model,cfg);
@@ -154,6 +183,7 @@ function render(){
   if(dual){
     setAttr(refs.pillMiniShell,'aria-label',t.drag);setAttr(refs.pillMini,'aria-label',mini.title.replace(/\n/g,'. ')+'. '+t.expand);
     setData(refs.pillMiniShell,'tone',miniTone);
+    setData(refs.pillMiniShell,'zero',mini.remaining===0&&!mini.stale?'yes':'no');
     setText(refs.pillMini,`${mini.tag||mini.label} · ${mini.percent}${mini.stale?' · ?':''}`);
     pillMiniRing?.update(mini,{...cfg,ringWidth:miniSize.ringWidth});
   }
@@ -166,13 +196,19 @@ function mount(){
   if(stopped||host?.isConnected)return;
   if(!host){
     host=document.createElement('div');host.id='chatgpt-limit-live';host.style.cssText='position:fixed;z-index:2147483000;display:block';root=host.attachShadow({mode:'closed'});
-    root.innerHTML=`<style>${UI.styles}</style><div class="pill-cluster" id="pillCluster"><div class="pill-shell" id="pillShell" tabindex="0" role="group" aria-label="${UI.t.drag}"><svg class="pill-ring" id="pillRingSvg" aria-hidden="true"><path class="pill-ring-track" id="pillRingTrack"/><path class="pill-ring-progress" id="pillRingProgress" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><div class="pill" id="pill" role="button" tabindex="0" aria-label="${UI.t.expand}"></div></div><div class="pill-shell pill-mini" id="pillMiniShell" tabindex="0" role="group" aria-label="${UI.t.drag}" hidden><svg class="pill-ring" id="pillMiniRingSvg" aria-hidden="true"><path class="pill-ring-track" id="pillMiniRingTrack"/><path class="pill-ring-progress" id="pillMiniRingProgress" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><div class="pill" id="pillMini" role="button" tabindex="0" aria-label="${UI.t.expand}"></div></div></div><div class="orb-cluster" id="orbCluster"><div class="orb-slot" id="orbSlot"><article class="orb orb-primary" id="orb" tabindex="0" role="group" aria-describedby="orbTooltip"><svg class="orb-ring" id="ringSvg" viewBox="0 0 50 50" aria-hidden="true"><circle class="ring-track" id="ringTrack"/><circle class="ring-progress" id="ringProgress" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><div class="orb-center"><strong class="orb-number" id="orbPercent">…</strong></div></article><span class="orb-tag" id="orbTag" aria-hidden="true" hidden></span></div><div class="orb-slot slot-mini" id="orbMiniSlot" hidden><article class="orb orb-mini" id="orbMini" tabindex="0" role="group" aria-describedby="orbTooltip"><svg class="orb-ring" id="miniRingSvg" viewBox="0 0 38 38" aria-hidden="true"><circle class="ring-track" id="miniRingTrack"/><circle class="ring-progress" id="miniRingProgress" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><div class="orb-center"><strong class="orb-number" id="orbMiniPercent">…</strong></div></article><span class="orb-tag" id="orbMiniTag" aria-hidden="true"></span></div></div><div class="orb-tooltip" id="orbTooltip" role="dialog" aria-label="Work / Codex" hidden></div>`;
+    root.innerHTML=`<style>${UI.styles}</style><div class="pill-cluster" id="pillCluster"><div class="pill-shell" id="pillShell" tabindex="0" role="group" aria-label="${UI.t.drag}"><svg class="pill-ring" id="pillRingSvg" aria-hidden="true"><path class="pill-ring-track" id="pillRingTrack"/><path class="pill-ring-progress" id="pillRingProgress" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><div class="pill" id="pill" role="button" tabindex="0" aria-label="${UI.t.expand}"></div></div><div class="pill-shell pill-mini" id="pillMiniShell" tabindex="0" role="group" aria-label="${UI.t.drag}" hidden><svg class="pill-ring" id="pillMiniRingSvg" aria-hidden="true"><path class="pill-ring-track" id="pillMiniRingTrack"/><path class="pill-ring-progress" id="pillMiniRingProgress" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><div class="pill" id="pillMini" role="button" tabindex="0" aria-label="${UI.t.expand}"></div></div></div><div class="orb-cluster" id="orbCluster"><div class="orb-slot" id="orbSlot"><article class="orb orb-primary" id="orb" tabindex="0" role="button" aria-haspopup="dialog" aria-controls="orbTooltip"><svg class="orb-ring" id="ringSvg" viewBox="0 0 50 50" aria-hidden="true"><circle class="ring-track" id="ringTrack"/><circle class="ring-progress" id="ringProgress" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><div class="orb-center"><strong class="orb-number" id="orbPercent">…</strong></div></article><span class="orb-tag" id="orbTag" aria-hidden="true" hidden></span></div><div class="orb-slot slot-mini" id="orbMiniSlot" hidden><article class="orb orb-mini" id="orbMini" tabindex="0" role="button" aria-haspopup="dialog" aria-controls="orbTooltip"><svg class="orb-ring" id="miniRingSvg" viewBox="0 0 38 38" aria-hidden="true"><circle class="ring-track" id="miniRingTrack"/><circle class="ring-progress" id="miniRingProgress" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><div class="orb-center"><strong class="orb-number" id="orbMiniPercent">…</strong></div></article><span class="orb-tag" id="orbMiniTag" aria-hidden="true"></span></div></div><div class="orb-tooltip" id="orbTooltip" role="dialog" aria-label="${C.POOL}" hidden></div>`;
     for(const id of ['orbCluster','orbSlot','orb','orbPercent','orbTag','ringSvg','ringProgress','ringTrack','orbMiniSlot','orbMini','orbMiniPercent','orbMiniTag','miniRingSvg','miniRingProgress','miniRingTrack','pillCluster','pill','pillShell','pillRingSvg','pillRingTrack','pillRingProgress','pillMini','pillMiniShell','pillMiniRingSvg','pillMiniRingTrack','pillMiniRingProgress','orbTooltip'])refs[id]=root.getElementById(id);
     pillRing=new globalThis.LimitLivePill(refs.pillShell,refs.pillRingSvg,refs.pillRingTrack,refs.pillRingProgress);
     pillMiniRing=new globalThis.LimitLivePill(refs.pillMiniShell,refs.pillMiniRingSvg,refs.pillMiniRingTrack,refs.pillMiniRingProgress);
     for(const pill of [refs.pill,refs.pillMini]){
-      pill.onclick=()=>setMode('panel');
-      pill.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setMode('panel')}});
+      const expand=()=>{
+        hoverDetails?.hide();
+        setMode('panel');
+        const target=pill===refs.pillMini&&!refs.orbMini.hidden?refs.orbMini:refs.orb;
+        target.focus?.({preventScroll:true});
+      };
+      pill.onclick=expand;
+      pill.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();expand()}});
     }
     layout=new globalThis.LimitLiveLayout(host,[refs.orb,refs.orbMini,refs.pillShell,refs.pillMiniShell],()=>cfg,(patch,persist)=>{cfg=C.settings({...cfg,...patch});if(persist)save()});
     hoverDetails=new globalThis.LimitLiveTooltip(host,[refs.orbCluster,refs.pillCluster],refs.orbTooltip,()=>({...publicState(),error:storageError?t.notSaved:''}),()=>cfg,[refs.orbCluster]);

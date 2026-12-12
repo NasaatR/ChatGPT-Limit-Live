@@ -79,5 +79,5 @@ test('toolbar title omits trailing separator when updatedAt is absent',async()=>
   const missingTime={status:'current',updatedAt:0,usage:{plan:'business',windows:[{kind:'weekly',seconds:604800,remaining:64,resetAt:Date.now()+86400000}],additional:[]}};
   await r.send({type:'limit-live-snapshot',state:missingTime,foreground:true});
   assert.equal(r.badges.global,'?');
-  assert.ok(r.titles.global.endsWith('Work / Codex'));
+  assert.ok(r.titles.global.endsWith('Work / Codex / Excel'));
 });

@@ -6,7 +6,7 @@ class ColorEditor {
   constructor(root,getSettings,save,flush,error,cancelDebounce){
     this.root=root;this.els=new Map();this.q=id=>{let node=this.els.get(id);if(!node){node=root.getElementById(id);if(node)this.els.set(id,node);}return node;};
     this.getSettings=getSettings;this.save=save;this.flush=flush;this.error=error;this.cancelDebounce=cancelDebounce||(()=>{});
-    this.key=null;this.picker=null;this.channelGuard={};
+    this.key=null;this.picker=null;this.channelGuard=new Set();
     for(const key of C.COLOR_KEYS){
       this.q('color_'+key).onclick=()=>this.open(key);
       const resetBtn=this.q('resetColor_'+key);
@@ -29,8 +29,14 @@ class ColorEditor {
         const rgb=UI.effectiveColors(this.getSettings())[this.key].slice(1).match(/../g);rgb[i]=n.toString(16).padStart(2,'0');
         return this.commit(this.key,'#'+rgb.join(''),delay);
       };
-      slider.oninput=e=>{if(Date.now()<(this.channelGuard[channel]||0))return;return applyChannel(e.target.value,120);};
-      slider.onchange=()=>{if(Date.now()<(this.channelGuard[channel]||0))return Promise.resolve(false);return this.flush();};
+      slider.onpointerdown=()=>this.channelGuard.delete(channel);
+      slider.onkeydown=e=>{
+        if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();return this.resetChannel(i,channel);}
+        this.channelGuard.delete(channel);
+      };
+      slider.setAttribute?.('aria-keyshortcuts','Delete');
+      slider.oninput=e=>{if(this.channelGuard.has(channel))return;return applyChannel(e.target.value,120);};
+      slider.onchange=()=>{if(this.channelGuard.has(channel))return Promise.resolve(false);return this.flush();};
       slider.ondblclick=()=>this.resetChannel(i,channel);
       if(num){
         num.oninput=e=>{
@@ -61,18 +67,17 @@ class ColorEditor {
     return C.palette(cfg.theme,dark)[key];
   }
   resetOne(key){
-    this.cancelDebounce();
     this.error('');
     const colorOverrides={...this.getSettings().colorOverrides};
-    if(!Object.prototype.hasOwnProperty.call(colorOverrides,key))return Promise.resolve(false);
+    if(!Object.prototype.hasOwnProperty.call(colorOverrides,key))return this.flush();
+    this.cancelDebounce();
     delete colorOverrides[key];
     return this.save({colorOverrides});
   }
   resetChannel(index,channel){
     if(!this.key)return Promise.resolve(false);
-    this.cancelDebounce();
     this.error('');
-    this.channelGuard[channel]=Date.now()+100;
+    this.channelGuard.add(channel);
     const baseHex=this.baseColor(this.key),baseRgb=baseHex.slice(1).match(/../g);
     const currentHex=UI.effectiveColors(this.getSettings())[this.key],rgb=currentHex.slice(1).match(/../g);
     rgb[index]=baseRgb[index];
@@ -94,7 +99,7 @@ class ColorEditor {
     if(this.key===key)return this.close();
     this.picker?.abort();
     if(this.key)this.q('color_'+this.key).setAttribute('aria-expanded','false');
-    this.key=key;this.q('color_'+key).setAttribute('aria-expanded','true');
+    this.channelGuard.clear();this.key=key;this.q('color_'+key).setAttribute('aria-expanded','true');
     this.q('colorItem_'+key).after(this.q('colorEditor'));this.q('colorEditor').hidden=false;this.q('colorSaveStatus').hidden=true;this.update();
     this.q('colorEditor').scrollIntoView?.({block:'nearest',behavior:'instant'});
   }
@@ -110,11 +115,14 @@ class ColorEditor {
     const nums=[0,1,2].map(i=>parseInt(value.slice(1+i*2,3+i*2),16));
     this.q('colorEditorTitle').textContent=UI.colorLabel(this.key,this.getSettings());this.q('colorValue').textContent=value.toUpperCase();
     const rgbReadout=this.q('colorRgbValue');if(rgbReadout)rgbReadout.textContent=`rgb(${nums[0]}, ${nums[1]}, ${nums[2]})`;
-    this.q('colorPreview').style.setProperty('background',value);
-    this.q('colorPreview').style.setProperty('color',C.contrast('#000000',value)>C.contrast('#ffffff',value)?'#000000':'#ffffff');
+    this.q('colorPreview').style.setProperty('background',C.gray(value));
+    this.q('colorPreview').style.setProperty('color',C.contrast('#000000',C.gray(value))>C.contrast('#ffffff',C.gray(value))?'#000000':'#ffffff');
     for(const [i,channel] of ['R','G','B'].entries()){
       const n=nums[i],slider=this.q('color'+channel),num=this.q('color'+channel+'Number'),out=this.q('color'+channel+'Value');
-      if(slider&&this.root.activeElement!==slider)slider.value=String(n);
+      if(slider){
+        if(this.root.activeElement!==slider)slider.value=String(n);
+        slider.style?.setProperty('--level',(n/255*100)+'%');
+      }
       if(num&&this.root.activeElement!==num){num.value=String(n);num.setAttribute?.('aria-invalid','false');}
       if(out)out.textContent=String(n);
     }

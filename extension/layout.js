@@ -16,7 +16,11 @@ class FloatingLayout {
       on(handle,'pointerdown',event=>{
         if(this.stopped||event.button!==0||event.isPrimary===false||this.interactive(event,handle))return;
         const rect=host.getBoundingClientRect();this.drag={id:event.pointerId,x:event.clientX,y:event.clientY,left:rect.left,top:rect.top,moved:false,original:this.read().point};
-        try{handle.setPointerCapture(event.pointerId)}catch{}
+        // Capture on the inner pill when clicked so pointerup still dispatches
+        // its native click. Events continue to bubble to the drag handle.
+        const capture=event.target?.matches?.('[role="button"]')?event.target:handle;
+        this.drag.capture=capture;
+        try{capture.setPointerCapture(event.pointerId)}catch{}
         handle.focus?.({preventScroll:true});event.preventDefault();
       });
       on(handle,'pointermove',event=>{
@@ -29,7 +33,7 @@ class FloatingLayout {
         const d=this.drag;if(!d||d.id!==event.pointerId)return;
         if(cancel){this.pending=null;this.cancelFrame()}else this.flush();
         this.drag=null;this.host.dataset.dragging='no';
-        try{handle.releasePointerCapture(event.pointerId)}catch{}
+        try{d.capture.releasePointerCapture(event.pointerId)}catch{}
         if(cancel){this.write({point:d.original},false);this.update()}else if(d.moved){this.clickUntil=Date.now()+350;this.write({point:this.read().point},true);}
       };
       on(handle,'pointerup',e=>finish(e));on(handle,'pointercancel',e=>finish(e,true));on(handle,'lostpointercapture',e=>finish(e));
