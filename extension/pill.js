@@ -20,7 +20,7 @@ class PillRing {
   }
   update(model,cfg){
     if(this.stopped)return;this.model=model;this.cfg=cfg;
-    this.shell.dataset.stale=model.stale?'yes':'no';this.shell.dataset.shadow=cfg.shadow?'yes':'no';
+    this.shell.dataset.stale=model.stale?'yes':'no';this.shell.dataset.shadow=cfg.shadow?'yes':'no';this.shell.dataset.glow=cfg.glow?'yes':'no';
     if(!this.active())return;
     if(!this.observer||!this.size){const rect=this.shell.getBoundingClientRect();if(rect.width>0&&rect.height>0)this.size={width:rect.width,height:rect.height};}
     this.paint();

@@ -108,9 +108,14 @@ test('five-hour mini widget appears automatically with independent adaptive colo
  assert.equal(dual.els.get('orbPercent').textContent,'80%');assert.equal(dual.els.get('orbMiniPercent').textContent,'20%');
  assert.equal(dual.els.get('orbTag').textContent,'7d');assert.equal(dual.els.get('orbMiniTag').textContent,'5h');
  assert.equal(dual.els.get('orb').dataset.tone,'normal');assert.equal(dual.els.get('orbMini').dataset.tone,'warning');
- assert.equal(host.style['--orb-ring'],'#54d89b');assert.equal(host.style['--mini-ring'],'#ffc46b');
+ assert.equal(dual.els.get('orb').dataset.glow,'no');assert.equal(dual.els.get('orbMini').dataset.glow,'no');
+ assert.equal(host.style['--orb-ring'],'#ededed');assert.equal(host.style['--mini-ring'],'#f2b549');
  dual.setFiveHour(95);await dual.advance(30000);
- assert.equal(dual.els.get('orbMiniPercent').textContent,'5%');assert.equal(dual.els.get('orbMini').dataset.tone,'critical');assert.equal(host.style['--mini-ring'],'#ff8585');assert.equal(dual.els.get('orb').dataset.tone,'normal');
+ assert.equal(dual.els.get('orbMiniPercent').textContent,'5%');assert.equal(dual.els.get('orbMini').dataset.tone,'critical');assert.equal(host.style['--mini-ring'],'#ff6b78');assert.equal(dual.els.get('orb').dataset.tone,'normal');
+ await dual.settings({glow:true});
+ assert.equal(dual.els.get('orb').dataset.glow,'yes');assert.equal(dual.els.get('orbMini').dataset.glow,'yes');
+ await dual.settings({glow:false});
+ assert.equal(dual.els.get('orbMini').dataset.glow,'no');
  dual.setFiveHour(100);await dual.advance(30000);
  assert.equal(dual.els.get('orbMini').dataset.zero,'yes');assert.equal(dual.els.get('orbMini').dataset.tone,'critical');
  await dual.settings({language:'ru',widgetLayout:'column'});

@@ -170,7 +170,7 @@ async function paint(state={},tabId){
   const key=tabId??'global',signature=JSON.stringify([badge.text,badge.color,title]);
   if(painted.get(key)===signature)return;
   const target=tabId===undefined?{}:{tabId};
-  await Promise.all([chrome.action.setBadgeText({...target,text:badge.text}),chrome.action.setBadgeBackgroundColor({...target,color:C.gray(badge.color)}),chrome.action.setBadgeTextColor({...target,color:'#ffffff'}),chrome.action.setTitle({...target,title})]);
+  await Promise.all([chrome.action.setBadgeText({...target,text:badge.text}),chrome.action.setBadgeBackgroundColor({...target,color:badge.color}),chrome.action.setBadgeTextColor({...target,color:'#ffffff'}),chrome.action.setTitle({...target,title})]);
   painted.set(key,signature);
 }
 async function repaint(data){

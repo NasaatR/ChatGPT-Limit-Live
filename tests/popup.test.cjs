@@ -237,7 +237,8 @@ test('color editor handles rgb() syntax, RGB Enter commit, aria-invalid cleanup,
  assert.equal(r.saved.limitLiveSettings.colorOverrides.percent,'#80f4f4');
  const css=r.ctx.LimitLiveUI.styles;
  assert.match(css,/@media\(max-width:360px\)/);
- assert.match(css,/max-width:100vw/);
+ assert.match(css,/width:var\(--popup-w,400px\)/);
+ assert.doesNotMatch(css,/\.popup-body\{[^}]*(?:100vw|100dvh)/);
 });
 test('copy status button, C shortcut, 1-5 tab shortcuts, and live JSON summary preview work cleanly',async()=>{
  const r=popup();await r.settle();
@@ -287,12 +288,12 @@ test('WCAG 2.2 accessibility semantics, dynamic labels, JSON aria-invalid, and l
  assert.equal(r.mediaListenerCount(),0);
  const css=r.ctx.LimitLiveUI.styles;
  assert.match(css,/\.field-range\{[^}]*height:25px!important\}/);
- assert.match(css,/\.open-link\{[^}]*min-height:26px/);
+ assert.match(css,/\.open-link\{[^}]*min-height:28px/);
  assert.match(css,/\.maker-credit\{[^}]*min-height:26px/);
  assert.match(css,/\.tip-usage\{[^}]*min-height:24px/);
- assert.match(css,/@media\(max-width:360px\)\{.*scroll-padding-top:84px/);
+ assert.match(css,/@media\(max-width:360px\)\{[\s\S]*?scroll-padding-top:84px/);
  assert.match(css,/\.color-channel\{grid-template-columns:54px 1fr 48px/);
- assert.match(css,/max-height:min\(600px,100dvh\)/);
+ assert.match(css,/\.popup-body\{[^}]*max-height:600px/);
  assert.match(css,/@media\(forced-colors:active\)/);
 });
 test('toolbar badgeSource controls, layout-independent KeyboardEvent.code shortcuts, and JSON summary badge indicator work cleanly',async()=>{
@@ -332,4 +333,22 @@ test('incognito popup without active content state disables refresh and comparis
  assert.equal(r.elements.get('compareProfiles').disabled,true);
  assert.equal(r.elements.get('compareProfiles').checked,false);
  r.ctx.chrome.tabs.query=origQuery;r.ctx.chrome.tabs.sendMessage=origSend;
+});
+test('low-limit glow defaults to off, toggles cleanly in Settings, resets to off and round-trips in JSON backups',async()=>{
+ const r=popup();await r.settle();
+ assert.equal(r.ctx.LimitLiveCore.settings().glow,false);
+ r.elements.get('settings').onclick();
+ assert.equal(r.elements.get('glow').checked,false);
+ assert.match(r.elements.get('appearancePreview').innerHTML,/data-glow="no"/);
+ await r.elements.get('glow').onchange({target:{checked:true}});
+ assert.equal(r.saved.limitLiveSettings.glow,true);
+ assert.match(r.elements.get('appearancePreview').innerHTML,/data-glow="yes"/);
+ const snap=r.ctx.LimitLiveCore.exportAppearance(r.saved.limitLiveSettings,MANIFEST_VERSION);
+ assert.equal(snap.appearance.glow,true);
+ assert.equal(r.ctx.LimitLiveCore.importAppearance(JSON.stringify(snap)).glow,true);
+ delete snap.appearance.glow;
+ assert.equal(r.ctx.LimitLiveCore.importAppearance(JSON.stringify(snap)).glow,false);
+ await r.elements.get('restore').onclick();
+ assert.equal(r.saved.limitLiveSettings.glow,false);
+ assert.match(r.elements.get('appearancePreview').innerHTML,/data-glow="no"/);
 });

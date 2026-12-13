@@ -215,8 +215,8 @@ test('projected chrome and non-semantic CSS are neutral, with distinct non-color
   for(const theme of ['light','dark']){
     const colors=u.paintColors(C.settings({theme,colorOverrides:{pill:'#ff0033',warning:'#9acd32'}}));
     assert.equal(colors.warning,'#9acd32');
-    assert.equal(colors.critical,theme==='dark'?'#ff8585':'#b52232');
-    assert.equal(colors.ring,theme==='dark'?'#54d89b':'#08774e');
+    assert.equal(colors.critical,theme==='dark'?'#ff6b78':'#c4263b');
+    assert.equal(colors.ring,theme==='dark'?'#ededed':'#333333');
     for(const [key,hex] of Object.entries(colors))if(!['ring','warning','critical'].includes(key))assert.match(hex,/^#([a-f0-9]{2})\1\1$/);
     assert.ok(C.contrast(colors.percent,colors.background)>=4.5);
   }
@@ -236,7 +236,7 @@ test('all packaged icon paths exist at declared dimensions and no new extension 
   }
 });
 
-test('toolbar paints R=G=B, shares Astra context, and shows the next active deadline in both languages',async()=>{
+test('toolbar uses neutral normal badge, semantic alert badge colors, Astra context, and next active deadline',async()=>{
   const noop={addListener(){}},paints=[],titles=[];
   const chrome={
     runtime:{onMessage:noop,onInstalled:noop,onStartup:noop},storage:{onChanged:noop},
@@ -262,8 +262,10 @@ test('toolbar paints R=G=B, shares Astra context, and shows the next active dead
   await ctx.paint({...s,updatedAt:0});
   assert.match(titles.at(-1),/Work \/ Codex \/ Excel/);
   assert.doesNotMatch(titles.at(-1),/Excel \/ Work \/ Codex/);
-  assert.equal(paints.length,6);
-  for(const hex of paints)assert.match(hex,/^#([a-f0-9]{2})\1\1$/);
+  assert.deepEqual(paints,['#ad2944','#ffffff','#ad2944','#ffffff','#8a6117','#ffffff']);
+  ctx.applySettings({language:'en',badgeSource:'weekly'});
+  await ctx.paint(s);
+  assert.deepEqual(paints.slice(-2),['#333333','#ffffff']);
 });
 
 test('Work, Codex and Excel can prompt a refresh without sending usage, request or response data',async()=>{

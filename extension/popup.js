@@ -10,6 +10,21 @@ const version=chrome.runtime.getManifest?.().version||'',htmlCache=new Map(),els
 const q=id=>{let node=els.get(id);if(!node){node=document.getElementById(id);if(node)els.set(id,node);}return node;};
 const groupIds=UI.settingsSections.map(row=>row[0]);
 const style=document.createElement('style');style.textContent=UI.styles;document.head.appendChild(style);
+let boundsTimer=null;
+function syncPopupBounds(){
+  const rootStyle=document.documentElement?.style;
+  if(!rootStyle)return;
+  const w=Number(globalThis.innerWidth)||0,h=Number(globalThis.innerHeight)||0;
+  if(w>=240&&w<400)rootStyle.setProperty('--popup-w',w+'px');
+  else if(w>=400)rootStyle.removeProperty('--popup-w');
+  if(h>=200&&h<596)rootStyle.setProperty('--popup-h',h+'px');
+  else if(h>=596)rootStyle.removeProperty('--popup-h');
+}
+const isExtPopup=globalThis.location?.protocol==='chrome-extension:';
+if(!isExtPopup)syncPopupBounds();
+else boundsTimer=setTimeout(()=>{boundsTimer=null;if(!closed)syncPopupBounds();},160);
+const onWinResize=()=>{if(closed||isExtPopup&&boundsTimer!==null)return;syncPopupBounds();};
+globalThis.addEventListener?.('resize',onWinResize);
 function setError(message='',code=''){errorMessage=message;errorCode=code;if(mountedLanguage&&q('error'))q('error').textContent=code?t[code]:message;}
 function setHTML(id,markup){
   // Live clock text is patched in place, keeping focused links and selections
@@ -40,7 +55,7 @@ function cancelDebounce(){if(saveTimer!==null){clearTimeout(saveTimer);saveTimer
 function mount(){
   const activeId=document.activeElement?.id||'',scroller=mountedLanguage?q(view==='settings'?'prefsHolder':'overview'):null,scrollTop=scroller?.scrollTop||0;
   colorEditor?.destroy();htmlCache.clear();els.clear();lastControlsCfg=null;lastControlsLang='';mountedLanguage=UI.language;
-  q('app').innerHTML=`<header class="popup-header"><div class="brand"><span class="brand-mark">${UI.svg('logo')}</span><span class="brand-copy"><h1 class="brand-title">Limit Live</h1><small>${C.POOL}</small></span></div><span id="plan" class="plan"></span></header><nav class="popup-tabs" role="tablist" aria-label="Limit Live"><button type="button" id="overviewTab" role="tab" aria-keyshortcuts="o" title="${UI.esc(t.overview)} · O" aria-controls="overview">${t.overview}</button><button type="button" id="settings" role="tab" aria-keyshortcuts="s" title="${UI.esc(t.settings)} · S" aria-controls="prefsHolder">${UI.svg('gear')}${t.settings}</button></nav><div id="error" class="popup-error" role="status"></div><section id="overview" class="popup-view" role="tabpanel" aria-labelledby="overviewTab"><div id="profiles"></div><div id="meters"></div><div id="poolInfo"></div><div class="footer"><span id="status" class="status" role="status"></span><span id="checked" class="version"></span><button type="button" id="copyStatus" class="copy-button" aria-label="${UI.esc(t.copyStatus)}" aria-keyshortcuts="c" title="${UI.esc(t.copyStatus)} · C">${UI.svg('copy')}</button><button type="button" id="refreshNow" class="refresh-button" aria-label="${UI.esc(t.refreshNow)}" aria-keyshortcuts="r" title="${UI.esc(t.refreshNow)} · R">${UI.svg('refresh')}</button></div><div id="resets"></div><div id="additional" class="additional"></div><section class="display-controls"><div class="control-heading">${t.widget}</div><div id="mode" class="segments mode" role="radiogroup" aria-label="${t.display}"><button type="button" role="radio" id="modePanel" aria-checked="false">${t.panel}</button><button type="button" role="radio" id="modeCompact" aria-checked="false">${t.compact}</button><button type="button" role="radio" id="modeIcon" aria-checked="false">${t.iconOnly}</button></div>${UI.sizeControl()}<p id="modeHint" class="note mode-hint" hidden>${t.modeHint}</p></section><div class="launcher"><a id="open" class="open-link" href="https://chatgpt.com/" target="_blank" rel="noreferrer noopener">${t.open}${UI.svg('arrow')}</a></div><p id="pin" class="note pin-note" hidden>${t.pin}</p></section><section id="prefsHolder" class="popup-view" role="tabpanel" aria-labelledby="settings" hidden></section>`;
+  q('app').innerHTML=`<header class="popup-header"><div class="brand"><span class="brand-mark">${UI.svg('logo')}</span><span class="brand-copy"><h1 class="brand-title">Limit Live</h1><small>${C.POOL}</small></span></div><span id="plan" class="plan"></span></header><nav class="popup-tabs" role="tablist" aria-label="Limit Live"><button type="button" id="overviewTab" role="tab" aria-keyshortcuts="o" title="${UI.esc(t.overview)} · O" aria-controls="overview">${t.overview}</button><button type="button" id="settings" role="tab" aria-keyshortcuts="s" title="${UI.esc(t.settings)} · S" aria-controls="prefsHolder">${UI.svg('gear')}${t.settings}</button></nav><div id="error" class="popup-error" role="status"></div><section id="overview" class="popup-view" role="tabpanel" aria-labelledby="overviewTab"><div id="profiles"></div><div id="meters"></div><div id="poolInfo"></div><div id="resets"></div><div id="additional" class="additional"></div><section class="display-controls"><div class="control-heading">${t.widget}</div><div id="mode" class="segments mode" role="radiogroup" aria-label="${t.display}"><button type="button" role="radio" id="modePanel" aria-checked="false">${t.panel}</button><button type="button" role="radio" id="modeCompact" aria-checked="false">${t.compact}</button><button type="button" role="radio" id="modeIcon" aria-checked="false">${t.iconOnly}</button></div>${UI.sizeControl()}<p id="modeHint" class="note mode-hint" hidden>${t.modeHint}</p></section><p id="pin" class="note pin-note" hidden>${t.pin}</p></section><footer id="overviewFooter" class="popup-footer"><div class="footer"><span id="status" class="status" role="status"></span><span id="checked" class="version"></span><div class="footer-actions"><button type="button" id="copyStatus" class="copy-button" aria-label="${UI.esc(t.copyStatus)}" aria-keyshortcuts="c" title="${UI.esc(t.copyStatus)} · C">${UI.svg('copy')}</button><button type="button" id="refreshNow" class="refresh-button" aria-label="${UI.esc(t.refreshNow)}" aria-keyshortcuts="r" title="${UI.esc(t.refreshNow)} · R">${UI.svg('refresh')}</button><a id="open" class="open-link" href="https://chatgpt.com/" target="_blank" rel="noreferrer noopener" aria-label="${UI.esc(t.open)}" title="${UI.esc(t.open)}">ChatGPT${UI.svg('arrow')}</a></div></div></footer><section id="prefsHolder" class="popup-view" role="tabpanel" aria-labelledby="settings" hidden></section>`;
   q('prefsHolder').innerHTML=UI.controls({mode:false});
   q('pref_generalGroup').title=t.appTab+' · 4 · Limit Live v'+version;
   tabsObserver?.disconnect();
@@ -84,7 +99,7 @@ function renderPreview(){
 function render(){
   UI.setLanguage(cfg.language);if(mountedLanguage!==UI.language)mount();
   document.documentElement.lang=UI.language;document.documentElement.dataset.theme=cfg.theme;
-  q('overview').hidden=view!=='overview';q('prefsHolder').hidden=view!=='settings';q('prefs').hidden=view!=='settings';
+  q('overview').hidden=view!=='overview';q('overviewFooter').hidden=view!=='overview';q('prefsHolder').hidden=view!=='settings';q('prefs').hidden=view!=='settings';
   for(const [id,selected] of [['overviewTab',view==='overview'],['settings',view==='settings']]){q(id).setAttribute('aria-selected',String(selected));q(id).setAttribute('tabindex',selected?'0':'-1');}
   for(const id of groupIds){const selected=id===prefSection;q(id).hidden=!selected;q('pref_'+id).setAttribute('aria-selected',String(selected));q('pref_'+id).setAttribute('tabindex',selected?'0':'-1');}
   renderPreview();
@@ -480,7 +495,7 @@ const onGlobalKeydown=e=>{
 const colorScheme=globalThis.matchMedia?.('(prefers-color-scheme: dark)');
 const onSchemeChange=()=>{if(cfg.theme==='system'){lastControlsCfg=null;render();}};
 colorScheme?.addEventListener?.('change',onSchemeChange);
-globalThis.addEventListener?.('pagehide',()=>{closed=true;if(clockTimer!==null&&typeof clearInterval==='function')clearInterval(clockTimer);tabsObserver?.disconnect();clearTimeout(copyFeedbackTimer);if(refreshTimer!==null&&typeof clearInterval==='function'){clearInterval(refreshTimer);refreshTimer=null;}chrome.storage.onChanged?.removeListener?.(onStorageChanged);document.removeEventListener?.('keydown',onGlobalKeydown);colorScheme?.removeEventListener?.('change',onSchemeChange);colorEditor?.destroy();flush();});
+globalThis.addEventListener?.('pagehide',()=>{closed=true;clearTimeout(boundsTimer);boundsTimer=null;globalThis.removeEventListener?.('resize',onWinResize);if(clockTimer!==null&&typeof clearInterval==='function')clearInterval(clockTimer);tabsObserver?.disconnect();clearTimeout(copyFeedbackTimer);if(refreshTimer!==null&&typeof clearInterval==='function'){clearInterval(refreshTimer);refreshTimer=null;}chrome.storage.onChanged?.removeListener?.(onStorageChanged);document.removeEventListener?.('keydown',onGlobalKeydown);colorScheme?.removeEventListener?.('change',onSchemeChange);colorEditor?.destroy();flush();});
 document.addEventListener?.('keydown',onGlobalKeydown);
 async function refresh(enabled){
   const changing=typeof enabled==='boolean';

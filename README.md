@@ -1,14 +1,14 @@
-# ChatGPT Limit Live — 2.2.0
+# ChatGPT Limit Live — 2.3.0
 
 [![CI](https://github.com/NasaatR/ChatGPT-Limit-Live/actions/workflows/check.yml/badge.svg)](https://github.com/NasaatR/ChatGPT-Limit-Live/actions/workflows/check.yml)
-![Release v2.2.0](https://img.shields.io/badge/release-v2.2.0-181818?style=flat-square&labelColor=353535)
+![Release v2.3.0](https://img.shields.io/badge/release-v2.3.0-181818?style=flat-square&labelColor=353535)
 ![Chrome MV3](https://img.shields.io/badge/Chrome-Manifest%20V3-181818?style=flat-square&labelColor=353535)
 ![Dependencies Zero](https://img.shields.io/badge/dependencies-0-181818?style=flat-square&labelColor=353535)
 ![License MIT](https://img.shields.io/badge/license-MIT-181818?style=flat-square&labelColor=353535)
 
 Track the **Work / Codex / Excel** allowance in the Chrome toolbar, popup and on-page widget. Compare accounts, see how long the remaining allowance might last and check when a **Full reset** expires. The extension reads the percentages supplied by ChatGPT. It never counts prompts, sends messages or uses a reset.
 
-**[Version 2.2.0](ASTRA_CHANGES.md)** · [Install & Update](#install--update) · [Русская инструкция](README.ru.md) · [Changelog](CHANGELOG.md) · [Research notes](RESEARCH.md)
+**[Version 2.3.0](CHANGELOG.md)** · [Install & Update](#install--update) · [Русская инструкция](README.ru.md) · [Changelog](CHANGELOG.md) · [Research notes](RESEARCH.md)
 
 ## Compare profiles
 
@@ -25,7 +25,7 @@ Each card uses a generic label such as **Personal**, **Work**, or **Profile**. A
 - **Recent** is the measured decline in percentage points per hour over the last 5–60 minutes. **Avg** uses the elapsed part of this window when there is enough data. A forecast shows approximate time to exhaustion or the time to the next automatic refresh if it comes first. Flat or stale samples do not produce a speculative ETA. High, Max and Ultra need five minutes each at the same model and speed within the past hour. Gaps over ten minutes are excluded. The comparison uses the first limiting window. The ≥ mark indicates enough balance until refresh, and a dash indicates insufficient evidence. Concurrent tasks may affect the estimates.
 - **Saved resets.** Each profile shows a live countdown. An amber deadline marks less than 48 hours, red marks less than 24 hours. The advisor checks the credit type and suggests a 15-to-5-minute lead before projected depletion or, if needed, expiry. If automatic renewal comes first, wait. Cached or stale profiles receive no recommendations. Use Settings → Widget to disable these estimates.
 - **Open Usage** opens [ChatGPT Usage](https://chatgpt.com/settings/usage). Review the workspace and confirm any action directly in ChatGPT. The read-only integration relies on undocumented response formats.
-- Neutral surfaces and borders. Green marks healthy balances, amber indicates caution and red signals a critical balance. Ultra uses violet. Personal and Work labels have separate accents. Custom ring colors are preserved.
+- Neutral `R=G=B` surfaces, borders, and healthy rings. Purposeful accents activate when allowance drops low (amber warning, coral-red critical), on expiring saved resets, and on compact indicator dots/icons (Work/Personal dots, Ultra dots, 1.5x lightning). Optional **Low-limit glow** stays off by default and can be toggled in **Settings → Widget**. Custom ring and alert colors are preserved.
 
 ---
 

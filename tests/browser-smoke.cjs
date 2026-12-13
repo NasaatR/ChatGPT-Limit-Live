@@ -70,8 +70,8 @@ async function bounds(page,label){
 // Inspect the rendered bitmap, not just CSS declarations. Hue must be confined
 // to semantic marks. Never exempt whole cards, panels or the settings preview.
 const hues={
-  dark:{healthy:'#54d89b',warning:'#ffc46b',danger:'#ff8585',fast:'#56d9fa',work:'#91baff',personal:'#f3a5cc'},
-  light:{healthy:'#08774e',warning:'#905300',danger:'#b52232',fast:'#006985',work:'#2057a2',personal:'#983b6c'}
+  dark:{healthy:'#49c98d',warning:'#f2b549',danger:'#ff6b78',fast:'#52d1f7',ultra:'#b794ff',work:'#79a9f5',personal:'#e394be'},
+  light:{healthy:'#0c7d50',warning:'#9a5c00',danger:'#c4263b',fast:'#006c8a',ultra:'#6c38c2',work:'#2057a2',personal:'#983b6c'}
 };
 async function grayscale(page,label,expected={}){
   const png=(await page.screenshot({animations:'disabled',timeout:Math.max(Number(process.env.SMOKE_TIMEOUT_MS)||0,20000)})).toString('base64');
@@ -84,7 +84,9 @@ async function grayscale(page,label,expected={}){
     const root=document.querySelector('#chatgpt-limit-live')?.shadowRoot||document;
     const marks=[
       '.fill','.tip-bar-fill','.pace-line','.tip-pace','.alert-mark','.deadline',
-      '.profile-head strong','.profile-window b','.plan[data-profile]',
+      '.quota-value strong','.quota-chip','.tip-chip','.quota[data-adaptive=true][data-tone=warning]','.quota[data-adaptive=true][data-tone=danger]',
+      '.status','.tip-status','.copy-button[data-copied=yes]',
+      '.profile-dot','.profile-window b','.plan[data-profile]',
       '.speed-chip[data-speed=fast]','.effort-chip[data-effort=ultra]',
       '.tier-estimate b','.redeem-time','.orb-tag','.preview-orb','.orb','.pill-shell',
       '#color_ring','#color_warning','#color_critical','#colorPreview'
@@ -152,7 +154,7 @@ async function layouts(browser){
       if(width===320||width===400){
         const colors=hues[theme];
         await grayscale(page,label,i===0&&!spacing&&width===400?{
-          '.quota.primary .fill':colors.healthy,'.quota.secondary .fill':colors.danger,
+          '.quota.secondary .fill':colors.danger,
           '.speed-chip[data-speed=fast]':colors.fast
         }:{});
       }
@@ -363,8 +365,8 @@ async function comparison(browser){
     const colors=hues[theme];
     await bounds(page,label);
     await grayscale(page,label,width===400?{
-      '.profile:first-child .profile-head strong':colors.work,
-      '.profile:nth-child(2) .profile-head strong':colors.personal,
+      '.profile:first-child .profile-dot':colors.work,
+      '.profile:nth-child(2) .profile-dot':colors.personal,
       '.profile-reset[data-expiry=soon] .deadline':colors.warning
     }:{});
     assert.doesNotMatch(await page.innerText('body'),/secret|Private account|[ab01]{64}/);

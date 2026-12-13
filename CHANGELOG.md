@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.3.0 · 2026-12-13
+
+- **Fixed Chrome popup clipping / tiny-window bug:** Removed the `100vw` / `100dvh` auto-resize deadlock from the popup container, added static frame-0 dimensions (`400 × 596`) in `popup.html`, and adapted narrow/short viewports cleanly without shrinking Chrome's initial popup pass.
+- **Removed widget glow by default (+ opt-in Settings toggle):** Added a **Low-limit glow** (`glow`) toggle under **Settings → Widget → Arc and background** (off by default, preserved across JSON snapshots and reset to off on appearance reset).
+- **Refined monochrome chrome + purposeful low-limit accents:** Healthy quotas stay calm neutral monochrome across the on-page widget, popup bars, and Chrome toolbar badge — shifting cleanly to warm amber (warning) and coral-red (critical) only when limits drop low or reset deadlines approach.
+- **Cleaner popup & tooltip hierarchy:** Pinned a single-row Overview footer (`Live sync`, timestamp, Copy, Refresh, ChatGPT link), unified the `GPT-6.3 Astra` / `High | Max | Ultra` hairline-divided runtime strip, matched Settings sub-tabs to the primary tab surface, replaced loud colored profile headers with subtle Work/Personal indicator dots, and put quota meters first in the on-page hover tooltip.
+- **Verification:** `npm run check`, **323/323** unit/integration tests, live Chromium QA across `96` responsive views (`320×256`..`400×600`, EN/RU, Dark/Light) + Chrome AutoResize bootstrap checks, and real unpacked extension load verification.
+
 ## 2.2.0 · 2026-12-12
 
 - Added active effort, a five-dot Ultra indicator and separate Fast speed badges in the popup and HUD.

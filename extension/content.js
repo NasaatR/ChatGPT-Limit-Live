@@ -248,7 +248,7 @@ function paintOrb(orbEl,percentEl,tagEl,svgEl,trackEl,progressEl,model,diameter,
   for(const circle of [progressEl,trackEl]){setAttr(circle,'cx',diameter/2);setAttr(circle,'cy',diameter/2);setAttr(circle,'r',(diameter-ringWidth)/2);setAttr(circle,'stroke-width',ringWidth);}
   setAttr(progressEl,'transform',`rotate(-90 ${diameter/2} ${diameter/2})`);setAttr(progressEl,'stroke-linecap',cfg.roundCaps&&model.progress<100?'round':'butt');
   setAttr(progressEl,'stroke-dashoffset',model.offset);setAttr(progressEl,'visibility',model.progress>0?'visible':'hidden');setAttr(trackEl,'visibility',cfg.track?'visible':'hidden');
-  setData(orbEl,'stale',model.stale?'yes':'no');setData(orbEl,'shadow',cfg.shadow?'yes':'no');setData(orbEl,'tone',tone);setData(orbEl,'zero',model.remaining===0&&!model.stale?'yes':'no');
+  setData(orbEl,'stale',model.stale?'yes':'no');setData(orbEl,'shadow',cfg.shadow?'yes':'no');setData(orbEl,'glow',cfg.glow?'yes':'no');setData(orbEl,'tone',tone);setData(orbEl,'zero',model.remaining===0&&!model.stale?'yes':'no');
   if(tagEl){tagEl.hidden=!showTag||!model.tag;if(!tagEl.hidden)setText(tagEl,model.tag);}
 }
 function render(){

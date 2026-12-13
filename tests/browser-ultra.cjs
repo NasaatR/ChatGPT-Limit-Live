@@ -47,7 +47,7 @@ async function dashboard(browser,width,language,theme){
     assert.ok(data.heights.every(v=>v<=600)&&data.widths.every(v=>v<=width),JSON.stringify(data));
     await bounds(page,label);
     await page.locator('.tier-list').scrollIntoViewIfNeeded();
-    await grayscale(page,label,{'.effort-chip[data-effort=ultra]':theme==='dark'?'#c6a5ff':'#6633b8'});
+    await grayscale(page,label,{'.effort-chip[data-effort=ultra]':theme==='dark'?'#b794ff':'#6c38c2'});
     await page.locator('.reset-advice').scrollIntoViewIfNeeded();
     assert.match(await page.locator('.reset-advice .redeem-time').innerText(),language==='ru'?/Лучшее время/:/Best time to redeem/);
     await page.evaluate(()=>{fixture.now+=3600001;UI.tickClocks(q('overview'));render();});

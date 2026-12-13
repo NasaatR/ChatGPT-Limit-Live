@@ -1,6 +1,6 @@
 {
   "name": "chatgpt-limit-live",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "private": true,
   "description": "Track ChatGPT quotas and effort, compare Personal and Work profiles, and plan saved resets with local estimates.",
   "license": "MIT",
