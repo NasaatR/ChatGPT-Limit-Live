@@ -84,7 +84,7 @@ async function grayscale(page,label,expected={}){
     const root=document.querySelector('#chatgpt-limit-live')?.shadowRoot||document;
     const marks=[
       '.fill','.tip-bar-fill','.pace-line','.tip-pace','.alert-mark','.deadline',
-      '.quota-value strong','.quota-chip','.tip-chip','.quota[data-adaptive=true][data-tone=warning]','.quota[data-adaptive=true][data-tone=danger]',
+      '.quota-value strong','.quota-chip','.tip-chip',
       '.status','.tip-status','.copy-button[data-copied=yes]',
       '.profile-dot','.profile-window b','.plan[data-profile]',
       '.speed-chip[data-speed=fast]','.effort-chip[data-effort=ultra]',
@@ -221,6 +221,23 @@ async function controls(browser){
   await grayscale(page,'custom RGB swatch and preview',{'#colorPreview':'#00ff6b'});
   await page.locator('#colorR').dblclick({position:{x:17,y:12}});
   assert.equal(await page.inputValue('#colorRNumber'),'51');
+  await page.locator('#warningAt').fill('999');
+  await page.locator('#warningAt').press('Enter');
+  await page.locator('#warningAt').press('Escape');
+  assert.equal(await page.inputValue('#warningAt'),'30');
+  assert.equal(await page.locator('#colorEditor').isVisible(),true,'first Escape reverts numeric draft without closing color editor');
+  await page.locator('#colorRNumber').fill('999');
+  await page.locator('#colorRNumber').press('Enter');
+  await page.locator('#colorRNumber').press('Escape');
+  assert.equal(await page.inputValue('#colorRNumber'),'51');
+  assert.equal(await page.locator('#colorEditor').isVisible(),true,'first Escape reverts RGB channel without closing color editor');
+  await page.locator('#colorRNumber').press('Escape');
+  assert.equal(await page.locator('#colorEditor').isVisible(),false,'second Escape on clean RGB channel closes color editor');
+  await page.locator('#hex_ring').fill('notacolor');
+  await page.locator('#hex_ring').press('Enter');
+  await page.locator('#hex_ring').press('Escape');
+  assert.equal(await page.inputValue('#hex_ring'),'#33ff6b');
+  assert.equal(await page.locator('#error').textContent(),'');
   await page.click('#settings');
   await page.keyboard.press('Digit5');
   await page.click('#toggleJsonBox');

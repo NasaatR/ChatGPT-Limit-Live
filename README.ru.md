@@ -1,14 +1,14 @@
-# ChatGPT Limit Live — 2.3.1
+# ChatGPT Limit Live — 2.3.2
 
 [![CI](https://github.com/NasaatR/ChatGPT-Limit-Live/actions/workflows/check.yml/badge.svg)](https://github.com/NasaatR/ChatGPT-Limit-Live/actions/workflows/check.yml)
-![Release v2.3.1](https://img.shields.io/badge/release-v2.3.1-181818?style=flat-square&labelColor=353535)
+![Release v2.3.2](https://img.shields.io/badge/release-v2.3.2-181818?style=flat-square&labelColor=353535)
 ![Chrome MV3](https://img.shields.io/badge/Chrome-Manifest%20V3-181818?style=flat-square&labelColor=353535)
 ![Dependencies Zero](https://img.shields.io/badge/dependencies-0-181818?style=flat-square&labelColor=353535)
 ![License MIT](https://img.shields.io/badge/license-MIT-181818?style=flat-square&labelColor=353535)
 
 Расширение показывает общий лимит **Work / Codex / Excel** на значке Chrome, во всплывающем окне и на странице ChatGPT. Можно сравнить аккаунты, оценить время до исчерпания лимита и проверить срок полного сброса. Проценты поступают от ChatGPT. Расширение не считает сообщения и не применяет сбросы.
 
-**[Версия 2.3.1](CHANGELOG.md)** · [Установка и обновление](#установка-и-обновление) · [English README](README.md) · [История версий](CHANGELOG.md) · [Исследования](RESEARCH.md)
+**[Версия 2.3.2](CHANGELOG.md)** · [Установка и обновление](#установка-и-обновление) · [English README](README.md) · [История версий](CHANGELOG.md) · [Исследования](RESEARCH.md)
 
 ## Как сравнить профили
 

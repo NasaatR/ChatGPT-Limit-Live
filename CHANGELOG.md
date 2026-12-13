@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.3.2 · 2026-12-14
+
+- **Restored strict R=G=B monochrome card & tooltip chrome:** Removed colored warning/danger outer borders on `.quota` cards, colored `.preview-tag` labels inside Settings preview, and colored `.tip-line strong` overrides in `#orbTooltip` (preserving contrast against custom tooltip backgrounds while keeping semantic status marks, progress bars, pace lines, and expiry badges colored). Restores 100% green `browser-smoke.cjs` and `browser-ultra.cjs` Chromium pixel verification.
+- **Hardened LIFO `Escape` recovery in Settings & Color Editor:** Pressing `Escape` inside a dirty or invalid numeric input (`#warningAt`, `#criticalAt`, etc.), HEX field, or RGB channel input now reverts only that field and clears its `aria-invalid` / validation error without closing `#colorEditor`; a second `Escape` on a clean field closes `#colorEditor` cleanly, and closing `#colorEditor` restores stale invalid channel drafts without wiping active storage-save errors.
+
 ## 2.3.1 · 2026-12-13
 
 - **Human-readable reset expiry & duration scale:** Replaced raw multi-hundred-hour countdowns (e.g. `360h 00m 00s`, `38h 00m 00s`, `92.5 h`) with automatic unit scaling across popup reset cards, profile cards, hover tooltips, pace projections, and the Chrome toolbar tooltip: months + days (`>= 60d`), days + hours (`>= 24h`, omitting zero units like `15d` / `1d 14h`), and live `H:MM:SS` seconds countdown strictly in the final 24 hours.

@@ -3,9 +3,10 @@
 'use strict';
 const C=globalThis.LimitLiveCore,UI=globalThis.LimitLiveUI,t=UI.t;
 class ColorEditor {
-  constructor(root,getSettings,save,flush,error,cancelDebounce){
+  constructor(root,getSettings,save,flush,error,cancelDebounce,clearValidationError){
     this.root=root;this.els=new Map();this.q=id=>{let node=this.els.get(id);if(!node){node=root.getElementById(id);if(node)this.els.set(id,node);}return node;};
     this.getSettings=getSettings;this.save=save;this.flush=flush;this.error=error;this.cancelDebounce=cancelDebounce||(()=>{});
+    this.clearValidationError=clearValidationError||(()=>this.error(''));
     this.key=null;this.picker=null;this.channelGuard=new Set();
     for(const key of C.COLOR_KEYS){
       this.q('color_'+key).onclick=()=>this.open(key);
@@ -18,7 +19,18 @@ class ColorEditor {
         if(!raw||/^(#[0-9a-f]{0,6}|rgb\(?[\d,\s]*)$/i.test(raw)){input.setAttribute('aria-invalid','false');this.error('');}
       };
       input.onchange=e=>{const normalized=C.color(e.target.value),result=this.commit(key,e.target.value);if(normalized)e.target.value=normalized;return result;};
-      input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();const normalized=C.color(input.value);if(normalized){input.value=normalized;this.commit(key,normalized);return this.close();}return this.commit(key,input.value);}};
+      input.onkeydown=e=>{
+        if(e.key==='Enter'){e.preventDefault();const normalized=C.color(input.value);if(normalized){input.value=normalized;this.commit(key,normalized);return this.close();}return this.commit(key,input.value);}
+        if(e.key==='Escape'){
+          const effective=UI.effectiveColors(this.getSettings())[key];
+          const wasInvalid=input.getAttribute?.('aria-invalid')==='true';
+          if(!wasInvalid&&C.color(input.value)===effective)return;
+          e.preventDefault();e.stopPropagation?.();
+          input.value=effective;
+          input.setAttribute?.('aria-invalid','false');
+          if(wasInvalid)this.clearValidationError();
+        }
+      };
     }
     for(const [i,channel] of ['R','G','B'].entries()){
       const slider=this.q('color'+channel);
@@ -50,7 +62,19 @@ class ColorEditor {
           if(!raw||!Number.isInteger(n)||n<0||n>255){num.setAttribute?.('aria-invalid','true');this.error(`${t.invalidValue}: 0–255`);return Promise.resolve(false);}
           num.setAttribute?.('aria-invalid','false');this.error('');return applyChannel(n,0);
         };
-        num.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();return num.onchange(e);}};
+        num.onkeydown=e=>{
+          if(e.key==='Enter'){e.preventDefault();return num.onchange(e);}
+          if(e.key==='Escape'&&this.key){
+            const current=parseInt(UI.effectiveColors(this.getSettings())[this.key].slice(1+i*2,3+i*2),16);
+            const raw=String(num.value).trim(),n=Number(raw);
+            const wasInvalid=num.getAttribute?.('aria-invalid')==='true';
+            if(!wasInvalid&&raw&&Number.isInteger(n)&&n===current)return;
+            e.preventDefault();e.stopPropagation?.();
+            num.value=String(current);
+            num.setAttribute?.('aria-invalid','false');
+            if(wasInvalid)this.clearValidationError();
+          }
+        };
         num.addEventListener?.('wheel',()=>{if(this.root.activeElement===num)num.blur?.();},{passive:true});
       }
     }
@@ -59,7 +83,7 @@ class ColorEditor {
     this.q('colorDone').onclick=()=>this.close();
     this.q('colorEyeDropper').hidden=typeof globalThis.EyeDropper!=='function';
     this.q('colorEyeDropper').onclick=()=>this.pick();
-    this.keydown=e=>{if(e.key==='Escape'&&this.key){e.preventDefault();e.stopPropagation();this.close();}};root.addEventListener?.('keydown',this.keydown);
+    this.keydown=e=>{if(!e.defaultPrevented&&e.key==='Escape'&&this.key){e.preventDefault();e.stopPropagation();this.close();}};root.addEventListener?.('keydown',this.keydown);
   }
   destroy(){this.key=null;this.picker?.abort();this.picker=null;this.els.clear();this.root.removeEventListener?.('keydown',this.keydown);}
   baseColor(key){
@@ -105,6 +129,15 @@ class ColorEditor {
   }
   close(restoreFocus=true){
     const key=this.key;this.picker?.abort();this.key=null;this.q('colorEditor').hidden=true;this.q('colorSaveStatus').hidden=false;
+    let hadInvalidChannel=false;
+    const effective=key?UI.effectiveColors(this.getSettings())[key]:null;
+    for(const [i,channel] of ['R','G','B'].entries()){
+      const num=this.q('color'+channel+'Number');
+      if(!num)continue;
+      if(num.getAttribute?.('aria-invalid')==='true'){hadInvalidChannel=true;num.setAttribute('aria-invalid','false');}
+      if(effective)num.value=String(parseInt(effective.slice(1+i*2,3+i*2),16));
+    }
+    if(hadInvalidChannel)this.clearValidationError();
     if(key){this.q('color_'+key).setAttribute('aria-expanded','false');if(restoreFocus)this.q('color_'+key).focus();}
     return this.flush();
   }

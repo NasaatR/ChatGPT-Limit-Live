@@ -269,8 +269,14 @@ function bindSliderPair(key,rangeId,numId,resetId){
     num.onkeydown=e=>{
       if(e.key==='Enter'){e.preventDefault();return numericChange(key,e);}
       if(e.key==='Escape'){
-        e.preventDefault();previewDraft=null;renderPreview();num.value=String(UI.displayNumber(key,cfg));
-        num.setAttribute?.('aria-invalid','false');setError();UI.setControls(document,cfg,q);
+        const wasInvalid=num.getAttribute?.('aria-invalid')==='true';
+        const expected=String(UI.displayNumber(key,cfg));
+        if(num.value===expected&&!wasInvalid&&previewDraft===null)return;
+        e.preventDefault();e.stopPropagation?.();
+        previewDraft=null;renderPreview();num.value=expected;
+        num.setAttribute?.('aria-invalid','false');
+        if(wasInvalid&&!errorCode)setError();
+        UI.setControls(document,cfg,q);
       }
     };
     num.addEventListener?.('wheel',()=>{if(document.activeElement===num)num.blur?.();},{passive:true});
@@ -430,7 +436,7 @@ function bind(){
   bindSliderPair('diameter','diameterPrefRange','diameterPrefNumber','reset_diameterPref');
   for(const key of Object.keys(UI.numericControls))bindSliderPair(key,key+'Range',key,'reset_'+key);
   for(const key of UI.toggles)q(key).onchange=e=>persist({[key]:e.target.checked});
-  colorEditor=new globalThis.LimitLiveColorEditor(document,()=>cfg,persist,flush,message=>setError(message),cancelDebounce);
+  colorEditor=new globalThis.LimitLiveColorEditor(document,()=>cfg,persist,flush,message=>setError(message),cancelDebounce,()=>{if(!errorCode)setError();});
   q('resetColors').onclick=()=>{setError();return persist({colorOverrides:{}});};
   q('presetDark').onclick=()=>{setError();return persist({theme:'dark',colorOverrides:{}});};
   q('presetLight').onclick=()=>{setError();return persist({theme:'light',colorOverrides:{}});};

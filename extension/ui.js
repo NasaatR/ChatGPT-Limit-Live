@@ -703,8 +703,6 @@ svg{vertical-align:middle;flex-shrink:0}
   .quota-grid>.quota,.quota-grid>.quota+.quota{display:grid;grid-template-rows:subgrid;grid-row:span 6;row-gap:0;grid-template-columns:minmax(0,1fr)}
   .quota-grid>.quota .pace-line{grid-row:6}
 }
-.quota[data-adaptive=true][data-tone=warning]{border-color:color-mix(in srgb,var(--accent-caution) 36%,var(--line))}
-.quota[data-adaptive=true][data-tone=danger]{border-color:color-mix(in srgb,var(--accent-critical) 42%,var(--line))}
 .quota-line{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;overflow-wrap:anywhere}
 .quota-name{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:600;letter-spacing:-.01em;color:var(--text);min-width:0;max-width:100%}
 .quota-chip,.tip-chip{display:inline-flex;align-items:center;justify-content:center;padding:1px 6px;border-radius:999px;font-size:10px;font-weight:650;letter-spacing:.02em;line-height:1.35;background:var(--soft);border:1px solid var(--line);color:var(--muted);white-space:nowrap;flex-shrink:0}
@@ -898,7 +896,6 @@ input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 4px var(-
 .preview-orb svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;shape-rendering:geometricPrecision}
 .preview-orb strong{font-size:var(--preview-font,16px);font-weight:var(--preview-weight,700);line-height:1;letter-spacing:-.04em;white-space:nowrap;font-variant-numeric:tabular-nums}
 .preview-tag{padding:1px 5px;border-radius:999px;font-size:8.5px;font-weight:650;line-height:1.25;background:var(--tag-bg);color:var(--tag-text);border:1px solid var(--tag-border);white-space:nowrap}
-.preview-slot[data-tone=warning] .preview-tag,.preview-slot[data-tone=critical] .preview-tag{color:var(--preview-ring);border-color:color-mix(in srgb,var(--preview-ring) 44%,var(--tag-border))}
 .preview-tip-wrap{width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:68px}
 .preview-tooltip{display:flex;align-items:center;justify-content:space-between;gap:6px;max-width:100%;border:1px solid;border-radius:8px;padding:6px 10px;line-height:1.3}
 .preview-tooltip b{font-variant-numeric:tabular-nums}
@@ -1012,8 +1009,6 @@ input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 4px var(-
 .tip-line{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .tip-name{display:inline-flex;align-items:center;gap:5px;font-size:.98em;font-weight:600;min-width:0;max-width:100%}
 .tip-line strong{font-size:1.36em;line-height:1.15;letter-spacing:-.035em;font-weight:700;font-variant-numeric:tabular-nums;text-align:right;margin-left:auto;min-width:0;max-width:100%}
-.tip-window[data-tone=warning] .tip-line strong{color:var(--orb-warning,var(--accent-caution))}
-.tip-window[data-tone=critical] .tip-line strong{color:var(--orb-critical,var(--accent-critical))}
 .tip-window[data-tone=warning] .tip-chip{color:var(--orb-warning,var(--accent-caution));border-color:color-mix(in srgb,var(--orb-warning,var(--accent-caution)) 44%,var(--tag-border))}
 .tip-window[data-tone=critical] .tip-chip{color:var(--orb-critical,var(--accent-critical));border-color:color-mix(in srgb,var(--orb-critical,var(--accent-critical)) 46%,var(--tag-border))}
 .tip-line small{display:inline;font-size:.58em;letter-spacing:normal;font-weight:400;opacity:.78;color:var(--tip-text,#ededed)}
@@ -1060,8 +1055,6 @@ input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 4px var(-
   .popup-tabs button[aria-selected=true]:hover:not(:disabled),.settings-nav button[aria-selected=true]:hover:not(:disabled),.segments button[aria-pressed=true]:hover:not(:disabled),.segments button[aria-checked=true]:hover:not(:disabled){background:var(--soft-hover)}
   .popup-tabs button:hover:not(:disabled) svg{transform:rotate(24deg)}
   .quota:hover{border-color:var(--line-strong)}
-  .quota[data-adaptive=true][data-tone=warning]:hover{border-color:color-mix(in srgb,var(--accent-caution) 56%,var(--line))}
-  .quota[data-adaptive=true][data-tone=danger]:hover{border-color:color-mix(in srgb,var(--accent-critical) 62%,var(--line))}
   .usage-button:hover,.open-link:hover,.refresh-button:hover:not(:disabled),.copy-button:hover:not(:disabled),.reset-chip:hover:not(:disabled){color:var(--text);background:var(--soft);border-color:var(--border-control);text-decoration:none}
   .usage-button:hover svg,.open-link:hover svg,.reset-credit:hover>svg{transform:translateX(2px)}
   .reset-credit:hover{background:var(--soft);border-color:var(--line-strong);text-decoration:none}
