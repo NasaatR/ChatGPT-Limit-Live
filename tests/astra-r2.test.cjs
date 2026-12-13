@@ -20,9 +20,9 @@ function ui(lang='en'){
 }
 const weekly={remaining_percentage:82.75,limit_window_minutes:10080,reset_at:NOW+24*H};
 const counter={primary_window:{remaining_percent:17,limit_window_seconds:18000}};
-test('2.3 matches the package and MV3 manifest and adds no network permissions',()=>{
+test('2.3.1 matches the package and MV3 manifest and adds no network permissions',()=>{
   const manifest=require('../extension/manifest.json');
-  assert.equal(manifest.version,'2.3.0');
+  assert.equal(manifest.version,'2.3.1');
   assert.equal(manifest.version,require('../package.json').version);
   assert.equal(manifest.host_permissions,undefined);
   assert.deepEqual(manifest.permissions,['storage','alarms']);
@@ -169,12 +169,18 @@ test('forecast display honors suppression, used mode, both locales and stale sta
     assert.doesNotMatch(u.meters(s.usage,{showPacing:false},s),/pace-line/);
   }
 });
-test('live clock labels cross exactly at zero and the tone changes only below the threshold',()=>{
-  const u=ui(),node={dataset:{clock:NOW+24*H},textContent:'',closest:()=>({dataset:{expiry:'soon'}})};
-  assert.equal(u.tickClocks({querySelectorAll:()=>[node]},NOW),false);assert.equal(node.textContent,'24h 00m 00s');
-  assert.equal(u.tickClocks({querySelectorAll:()=>[node]},NOW+1),true);
+test('live clock labels use days/months above 24h, live seconds below 24h, and cross thresholds cleanly',()=>{
+  const u=ui(),ruUi=ui('ru'),node={dataset:{clock:NOW+24*H},textContent:'',closest:()=>({dataset:{expiry:'soon'}})};
+  assert.equal(u.tickClocks({querySelectorAll:()=>[node]},NOW),false);assert.equal(node.textContent,'1d');
+  assert.equal(u.tickClocks({querySelectorAll:()=>[node]},NOW+1),true);assert.equal(node.textContent,'1d');
+  assert.equal(u.liveClock(NOW+24*H-1000,NOW),'23h 59m 59s');
+  assert.equal(u.liveClock(NOW+360*H,NOW),'15d');assert.equal(ruUi.liveClock(NOW+360*H,NOW),'15д');
+  assert.equal(u.liveClock(NOW+342*H,NOW),'14d 6h');assert.equal(ruUi.liveClock(NOW+342*H,NOW),'14д 6ч');
+  assert.equal(u.liveClock(NOW+38*H,NOW),'1d 14h');assert.equal(ruUi.liveClock(NOW+38*H,NOW),'1д 14ч');
+  assert.equal(u.liveClock(NOW+24*H+35*MIN,NOW),'1d 35m');
+  assert.equal(u.liveClock(NOW+65*24*H,NOW),'2mo 5d');assert.equal(ruUi.liveClock(NOW+65*24*H,NOW),'2 мес 5д');
   assert.equal(u.liveClock(NOW+1,NOW),'0h 00m 01s');
-  assert.equal(u.liveClock(NOW,NOW),'Expired');assert.equal(ui('ru').liveClock(NOW,NOW),'Срок истёк');
+  assert.equal(u.liveClock(NOW,NOW),'Expired');assert.equal(ruUi.liveClock(NOW,NOW),'Срок истёк');
 });
 
 

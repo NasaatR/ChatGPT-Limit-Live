@@ -138,7 +138,8 @@ function resetLine(resets,locale,now){
   }
   const tone=C.expiryTone(at,now);
   const minutes=Math.ceil((at-now)/60000);
-  const remaining=minutes<=60?minutes+(ru?' мин':' min'):Math.ceil(minutes/60)+(ru?' ч':' hr');
+  const days=Math.floor(minutes/1440),hours=Math.floor(minutes%1440/60);
+  const remaining=minutes<=60?minutes+(ru?' мин':' min'):days>=1?(hours?`${days}${ru?'д':'d'} ${hours}${ru?'ч':'h'}`:`${days}${ru?'д':'d'}`):Math.ceil(minutes/60)+(ru?' ч':' hr');
   return count+' · '+(ru?'Использовать до ':'Use by ')+formatter.format(at)+
     (tone==='soon'||tone==='urgent'?' · '+(ru?'осталось ':'')+remaining+(ru?'':' left'):'');
 }

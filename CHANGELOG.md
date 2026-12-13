@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.1 · 2026-12-13
+
+- **Human-readable reset expiry & duration scale:** Replaced raw multi-hundred-hour countdowns (e.g. `360h 00m 00s`, `38h 00m 00s`, `92.5 h`) with automatic unit scaling across popup reset cards, profile cards, hover tooltips, pace projections, and the Chrome toolbar tooltip: months + days (`>= 60d`), days + hours (`>= 24h`, omitting zero units like `15d` / `1d 14h`), and live `H:MM:SS` seconds countdown strictly in the final 24 hours.
+
 ## 2.3.0 · 2026-12-13
 
 - **Fixed Chrome popup clipping / tiny-window bug:** Removed the `100vw` / `100dvh` auto-resize deadlock from the popup container, added static frame-0 dimensions (`400 × 596`) in `popup.html`, and adapted narrow/short viewports cleanly without shrinking Chrome's initial popup pass.

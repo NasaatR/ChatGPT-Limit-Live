@@ -1,14 +1,14 @@
-# ChatGPT Limit Live — 2.3.0
+# ChatGPT Limit Live — 2.3.1
 
 [![CI](https://github.com/NasaatR/ChatGPT-Limit-Live/actions/workflows/check.yml/badge.svg)](https://github.com/NasaatR/ChatGPT-Limit-Live/actions/workflows/check.yml)
-![Release v2.3.0](https://img.shields.io/badge/release-v2.3.0-181818?style=flat-square&labelColor=353535)
+![Release v2.3.1](https://img.shields.io/badge/release-v2.3.1-181818?style=flat-square&labelColor=353535)
 ![Chrome MV3](https://img.shields.io/badge/Chrome-Manifest%20V3-181818?style=flat-square&labelColor=353535)
 ![Dependencies Zero](https://img.shields.io/badge/dependencies-0-181818?style=flat-square&labelColor=353535)
 ![License MIT](https://img.shields.io/badge/license-MIT-181818?style=flat-square&labelColor=353535)
 
 Track the **Work / Codex / Excel** allowance in the Chrome toolbar, popup and on-page widget. Compare accounts, see how long the remaining allowance might last and check when a **Full reset** expires. The extension reads the percentages supplied by ChatGPT. It never counts prompts, sends messages or uses a reset.
 
-**[Version 2.3.0](CHANGELOG.md)** · [Install & Update](#install--update) · [Русская инструкция](README.ru.md) · [Changelog](CHANGELOG.md) · [Research notes](RESEARCH.md)
+**[Version 2.3.1](CHANGELOG.md)** · [Install & Update](#install--update) · [Русская инструкция](README.ru.md) · [Changelog](CHANGELOG.md) · [Research notes](RESEARCH.md)
 
 ## Compare profiles
 

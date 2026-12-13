@@ -100,9 +100,19 @@ function percent(n,decimals=1){
 function label(w){return w.kind==='weekly'?t.weekly:w.kind==='fiveHour'?t.fiveHour:w.seconds?`${t.window} · ${Math.round(w.seconds/3600*10)/10}${t.hours}`:t.unknown;}
 function shortTag(w){if(!w)return '';return w.kind==='weekly'?t.shortWeekly:w.kind==='fiveHour'?t.shortFiveHour:w.seconds?`${Math.round(w.seconds/3600)}${t.hours}`:t.shortOther;}
 function durationMs(ms){
-  let m=Math.ceil(ms/60000);if(m<=0)return '';
-  const d=Math.floor(m/1440),h=Math.floor(m%1440/60);
-  return `${d?`${d}${t.days} `:''}${h?`${h}${t.hours} `:''}${m%60}${t.minutes}`;
+  const m=Math.ceil(ms/60000);if(m<=0)return '';
+  const d=Math.floor(m/1440),h=Math.floor(m%1440/60),mins=m%60;
+  if(d>=60){
+    const mo=Math.floor(d/30),remD=d%30,moUnit=ru?' мес':'mo';
+    return remD?`${mo}${moUnit} ${remD}${t.days}`:`${mo}${moUnit}`;
+  }
+  if(d>=1){
+    if(h)return `${d}${t.days} ${h}${t.hours}`;
+    if(d===1&&mins)return `${d}${t.days} ${mins}${t.minutes}`;
+    return `${d}${t.days}`;
+  }
+  if(h)return mins?`${h}${t.hours} ${mins}${t.minutes}`:`${h}${t.hours}`;
+  return `${mins}${t.minutes}`;
 }
 function countdown(at){if(!at)return '';const left=at-Date.now();return left<=0?t.awaiting:durationMs(left);}
 // Rates are in percentage points per hour. The ETA is anchored to the
@@ -119,7 +129,7 @@ function projected(w,state,now=Date.now()){
   if(burn.source==='empty')return {...base,status:'depleted',text:t.paceDepleted};
   const ms=burn.endsAt-now;
   const span=burn.beforeRefresh?ms:w.resetAt-now;
-  const duration=span<3600000?Math.max(1,Math.ceil(span/60000))+t.minutes:
+  const duration=span<3600000?Math.max(1,Math.ceil(span/60000))+t.minutes:span>=86400000?durationMs(span):
     new Intl.NumberFormat(language,{maximumFractionDigits:1}).format(span/3600000)+' '+t.hours;
   const text=!burn.beforeRefresh?t.untilRefresh+' · '+duration:ms<=0?t.check:
     (ru?'Хватит на ≈':'≈')+duration+(ru?'':' left');
@@ -182,7 +192,10 @@ function adviceHTML(state,cfg={}){
 }
 function liveClock(at,now=Date.now()){
   if(at<=now)return t.expired;
-  const total=Math.ceil((at-now)/1000);
+  const ms=at-now;
+  if(ms>=86400000)return durationMs(ms);
+  const total=Math.ceil(ms/1000);
+  if(total>=86400)return durationMs(total*1000);
   const pad=x=>String(x).padStart(2,'0');
   return `${Math.floor(total/3600)}${t.hours} ${pad(Math.floor(total/60)%60)}${t.minutes} ${pad(total%60)}${ru?'с':'s'}`;
 }
