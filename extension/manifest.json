@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
   "name": "ChatGPT Limit Live",
-  "version": "2.3.2",
+  "version": "2.4.0",
   "minimum_chrome_version": "111",
   "description": "Track ChatGPT quotas and effort, compare Personal and Work profiles, and plan saved resets with local estimates.",
   "permissions": [
     "storage",
-    "alarms"
+    "alarms",
+    "nativeMessaging"
   ],
   "action": {
     "default_title": "ChatGPT Limit Live",

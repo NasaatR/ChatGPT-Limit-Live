@@ -5,6 +5,7 @@ let view='overview',prefSection='geometryGroup',mountedLanguage='',errorMessage=
 let defaultPreset=null,jsonBoxOpen=false,jsonDraft='',refreshBusy=false,lastManualRefreshAt=0,statusCopied=false,copyFeedbackTimer=null;
 let previewDraft=null,failedCfg=null,copyBusy=false;
 let profiles=[],remember=true,comparisonBusy=false,clockTimer=null,overviewRevision=0,privateTab=false;
+let bridge={ready:false,targets:[],slot:'auto',defaultSlot:null,activeKind:null},openBusy=false;
 const resetGuards=new Set();
 const version=chrome.runtime.getManifest?.().version||'',htmlCache=new Map(),els=new Map();
 const q=id=>{let node=els.get(id);if(!node){node=document.getElementById(id);if(node)els.set(id,node);}return node;};
@@ -110,9 +111,17 @@ function render(){
   q('plan').hidden=!plan;
   const emptyState=!state?'empty':state.status==='loading'||state.status==='switching'?'loading':['signedOut','forbidden','limited','unsupported','identity','offline'].includes(state.status)?'error':'empty';
   q('meters').setAttribute('aria-busy',String(!state?.usage&&emptyState==='loading'));
-  setHTML('profiles',remember?UI.profilesHTML(profiles,cfg,!!state?.usage):'');
+  setHTML('profiles',UI.profilesHTML(remember?profiles:[],cfg,!!state?.usage,Date.now(),bridge));
   q('compareProfiles').checked=remember;
   q('compareProfiles').disabled=privateTab||comparisonBusy||overviewRevision===0;
+  const slotWrap=q('bridgeSlotWrap');
+  if(slotWrap){
+    slotWrap.hidden=!bridge.ready||privateTab;
+    for(const val of ['auto','personal','work']){
+      const b=q('profileSlot_'+val);
+      if(b){b.setAttribute('aria-checked',String((bridge.slot||'auto')===val));b.disabled=comparisonBusy;}
+    }
+  }
   renderMeters(state?.usage?UI.meters(state.usage,cfg,state):`<p class="empty" data-state="${emptyState}">${UI.esc(state?t[state.status]||t.loading:t.noTab)}</p>`);
   setHTML('poolInfo',state?.usage?UI.poolHTML(state.usage,false,state,cfg):'');
   for(const [id,markup] of [['additional',state?.usage?.additional?.length?`<details><summary>${t.additional}</summary>${state.usage.additional.map(p=>`<h2>${UI.esc(p.name)}</h2>${UI.meters(p,cfg)}`).join('')}</details>`:''],['resets',state?.usage?UI.resetsHTML(state.usage.resets,info.stale,state,cfg):'']]){
@@ -410,8 +419,42 @@ async function copyStatus(){
     setError();render();return true;
   }catch{setError('','transferError');render();return false;}
 }
+async function openProfileWindow(target){
+  if(openBusy||!['work','personal'].includes(target))return false;
+  openBusy=true;
+  try{
+    const res=await chrome.runtime.sendMessage({type:'limit-live-open-profile',target});
+    if(!res||res.ok!==true)throw Error('Open failed');
+    setError();
+    return true;
+  }catch{
+    setError('','openError');render();return false;
+  }finally{openBusy=false;}
+}
+async function setProfileSlot(slot){
+  if(comparisonBusy||!['auto','personal','work'].includes(slot))return false;
+  comparisonBusy=true;render();
+  try{
+    const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
+    const res=await chrome.runtime.sendMessage({type:'limit-live-set-slot',slot,activeTabId:tab?.id,incognito:privateTab});
+    if(!res||res.ok===false)throw Error('Slot update failed');
+    selectedTabId=res.tabId??selectedTabId;
+    state=res.state?C.publicSnapshot(res.state):state;
+    profiles=Array.isArray(res.profiles)?res.profiles:profiles;
+    if(res.bridge&&typeof res.bridge==='object')bridge=res.bridge;
+    setError();return true;
+  }catch{
+    setError('','profileError');return false;
+  }finally{comparisonBusy=false;if(!closed)render();}
+}
 function bind(){
   q('compareProfiles').onchange=e=>refresh(e.target.checked);
+  q('profiles').onclick=e=>{
+    const btn=e.target?.closest?.('[data-open-target]');
+    const target=btn?.getAttribute?.('data-open-target');
+    if(target)openProfileWindow(target);
+  };
+  bindRadioGroup('profileSlot',['auto','personal','work'],val=>setProfileSlot(val));
   q('overviewTab').onclick=()=>setView('overview');q('settings').onclick=()=>setView('settings');
   for(const id of groupIds){
     const tab=q('pref_'+id);tab.onclick=()=>setSection(id);
@@ -527,11 +570,12 @@ async function refresh(enabled){
     state=data.state?C.publicSnapshot(data.state):null;
     profiles=Array.isArray(data.profiles)?data.profiles:[];
     remember=data.remember!==false;
+    bridge=data.bridge&&typeof data.bridge==='object'?data.bridge:{ready:false,targets:[],slot:'auto',defaultSlot:null,activeKind:null};
     if(changing)setError();
   }catch{
     if(n!==overviewRevision||closed)return;
     if(changing)setError('','profileError');
-    else{state=null;selectedTabId=null;profiles=[];if(privateTab)remember=false;}
+    else{state=null;selectedTabId=null;profiles=[];bridge={ready:false,targets:[],slot:'auto',defaultSlot:null,activeKind:null};if(privateTab)remember=false;}
   }finally{
     if(n===overviewRevision){
       refreshing=false;comparisonBusy=false;

@@ -57,13 +57,19 @@ Object.assign(t,ru?{
   clipboardFallback:'Вставь JSON в поле ниже и нажми «Применить JSON».',
   transferChanged:'Настройки изменились. Повтори импорт, чтобы применить снимок.',
   tryAgain:'Повторить сохранение',previewOff:'Подсказки выключены',previewFit:'Уменьшено',draft:'Предпросмотр без сохранения',
-  copyAllLabel:'Копировать все настройки'
+  copyAllLabel:'Копировать все настройки',
+  openProfile:'Открыть',openWork:'Открыть рабочий ChatGPT',openPersonal:'Открыть личный ChatGPT',
+  windowSlot:'Это окно',slotAuto:'Авто',windowSlotHint:'Подпись этого профиля Chrome при синхронизации с другим окном.',
+  openError:'Не удалось открыть окно ChatGPT'
 }:{
   digits:'Numbers', pair:'Periods and forecast', arc:'Arc and background', accountData:'Profiles and refresh',
   clipboardFallback:'Paste JSON below, then choose Apply JSON.',
   transferChanged:'Settings changed. Repeat the import to apply this snapshot.',
   tryAgain:'Retry save',previewOff:'Tooltips are off',previewFit:'Scaled down',draft:'Previewing unsaved changes',
-  copyAllLabel:'Copy all settings'
+  copyAllLabel:'Copy all settings',
+  openProfile:'Open',openWork:'Open Work ChatGPT',openPersonal:'Open Personal ChatGPT',
+  windowSlot:'This window',slotAuto:'Auto',windowSlotHint:'Label for this Chrome profile when synced with another window.',
+  openError:'Could not open ChatGPT window'
 });
 return t;
 }
@@ -214,9 +220,11 @@ function tickClocks(root,now=Date.now()){
   }
   return crossed;
 }
-function profilesHTML(profiles,cfg={},hasActive=true,now=Date.now()){
-  if(!Array.isArray(profiles)||profiles.length<(hasActive?2:1))return '';
-  const items=profiles.slice(0,6).map(row=>{
+function profilesHTML(profiles,cfg={},hasActive=true,now=Date.now(),bridge=null){
+  const list=Array.isArray(profiles)?profiles.slice(0,6):[];
+  const showGrid=list.length>=(hasActive?2:1);
+  const shownTargets=new Set();
+  const items=showGrid?list.map(row=>{
     const state=row.state,usage=state?.usage;
     if(!usage?.windows?.length)return '';
     const kind=['personal','work'].includes(row.kind)?row.kind:'profile';
@@ -239,13 +247,28 @@ function profilesHTML(profiles,cfg={},hasActive=true,now=Date.now()){
     const time=redemptionWindow(a,now,true);
     const clock=next?`<div class="profile-reset" data-expiry="${tone}"${at?' title="'+esc(t.expires+' '+dateTime(at))+'"':''}><span>${resetName}</span><strong class="deadline">${['soon','urgent'].includes(tone)?svg('clock'):''}${at?clockHTML(at,now):t.noExpiry}</strong>${time?`<span class="redeem-time" data-due="${a.due}">${esc(time)}</span>`:''}</div>`:'';
     const when=now-state.updatedAt>=86400000?dateTime(state.updatedAt):shortTime(state.updatedAt);
+    const openTarget=!row.active&&(row.openTarget==='work'||row.openTarget==='personal')?row.openTarget:null;
+    if(openTarget)shownTargets.add(openTarget);
+    if(row.active&&(kind==='work'||kind==='personal'))shownTargets.add(kind);
+    const openBtn=openTarget?`<button type="button" class="profile-open" data-open-target="${openTarget}" aria-label="${esc(openTarget==='work'?t.openWork:t.openPersonal)}">${t.openProfile}${svg('arrow')}</button>`:'';
     return `<section class="profile" data-profile="${kind}" data-active="${row.active?'yes':'no'}" aria-label="${esc(title)}"${row.active?' aria-current="true"':''}>
       <div class="profile-head"><strong><i class="profile-dot" aria-hidden="true"></i>${esc(title)}</strong><small>${status}</small></div>
       <div class="profile-windows">${windows}</div>${clock}
-      <small class="profile-checked" title="${esc(dateTime(state.updatedAt))}">${t.checked} ${esc(when)}</small>
+      <div class="profile-foot"><small class="profile-checked" title="${esc(dateTime(state.updatedAt))}">${t.checked} ${esc(when)}</small>${openBtn}</div>
     </section>`;
-  }).join('');
-  return `<div class="profile-grid" role="group" aria-label="${t.profiles} · ${cfg.metric==='used'?t.used:t.remaining}">${items}</div>`;
+  }).join(''):'';
+  const switchBtns=[];
+  if(bridge?.ready&&Array.isArray(bridge.targets)){
+    const activeKind=bridge.activeKind||(list.find(p=>p.active)?.kind)||null;
+    for(const target of bridge.targets){
+      if(target!=='work'&&target!=='personal')continue;
+      if(target===activeKind||shownTargets.has(target))continue;
+      switchBtns.push(`<button type="button" class="profile-switch-btn" data-profile="${target}" data-open-target="${target}"><i class="profile-dot" aria-hidden="true"></i><span>${esc(target==='work'?t.openWork:t.openPersonal)}</span>${svg('arrow')}</button>`);
+    }
+  }
+  const gridHtml=items?`<div class="profile-grid" role="group" aria-label="${t.profiles} · ${cfg.metric==='used'?t.used:t.remaining}">${items}</div>`:'';
+  const switchHtml=switchBtns.length?`<div class="profile-switch-bar" role="group" aria-label="${t.profiles}">${switchBtns.join('')}</div>`:'';
+  return gridHtml+switchHtml;
 }
 
 function paceSummary(w){
@@ -335,7 +358,7 @@ function controls({mode=true}={}){
     <div class="settings-head"><nav class="settings-nav" role="tablist" aria-label="${t.settings}">${settingsSections.map(([id,,key],i)=>`<button type="button" id="pref_${id}" role="tab" aria-controls="${id}" aria-keyshortcuts="${i+1}" title="${esc(t[key])} · ${i+1}">${t[key]}</button>`).join('')}</nav>
     <div id="appearancePreview" class="appearance-preview" hidden></div></div>
     ${section('generalGroup',t.general,`${radioControl('language',t.language,[['en','English'],['ru','Русский'],['system',t.browserLanguage]])}${radioControl('theme',t.theme,[['dark',t.dark],['light',t.light],['system',t.system]])}${radioControl('position',t.position,[['left',t.left],['right',t.right]])}<button type="button" id="dock" class="text-button">${svg('dock')}${t.dock}</button><div class="field-group"><h3>${t.accountData}</h3>${radioControl('badgeSource',t.badgeSource,[['weekly',t.badgeWeekly],['fiveHour',t.badgeFiveHour],['lowest',t.badgeLowest]])}<p class="note micro-hint">${t.badgeSourceHint}</p>
-      <div class="profile-options"><label class="check-row">${t.compare}<input type="checkbox" role="switch" id="compareProfiles" aria-describedby="compareHint" disabled></label><p class="note" id="compareHint">${t.compareHint}</p></div><div class="slider-stack">${numberControl('interval')}</div></div><div class="field-group"><h3>${t.shortcuts}</h3><p class="note">${t.keyHint}</p><p class="note">${t.speedHint}</p></div>`)}
+      <div class="profile-options"><label class="check-row">${t.compare}<input type="checkbox" role="switch" id="compareProfiles" aria-describedby="compareHint" disabled></label><p class="note" id="compareHint">${t.compareHint}</p></div><div id="bridgeSlotWrap" class="profile-options" hidden>${radioControl('profileSlot',t.windowSlot,[['auto',t.slotAuto],['personal',t.personal],['work',t.work]])}<p class="note">${t.windowSlotHint}</p></div><div class="slider-stack">${numberControl('interval')}</div></div><div class="field-group"><h3>${t.shortcuts}</h3><p class="note">${t.keyHint}</p><p class="note">${t.speedHint}</p></div>`)}
     ${section('geometryGroup',t.geometry,`<div class="slider-stack">${diameterPrefControl()}${numberControl('ringWidth')}${numberControl('numberScale')}</div><p class="note micro-hint">${t.resetHintKey} ${t.fitHint}</p><div class="field-group"><h3>${t.digits}</h3>${radioControl('fontWeight',t.fontWeight,[[400,t.regular,'font-weight:400'],[500,t.medium,'font-weight:500'],[600,t.semibold,'font-weight:600'],[700,t.bold,'font-weight:700']],'compact-segments')}<div class="settings-split">${radioControl('decimals',t.decimals,[['0','0'],['1','1'],['2','2']])}${radioControl('metric',t.displayMetric,[['remaining',t.metricRemaining],['used',t.metricUsed]])}</div></div><div class="field-group"><h3>${t.pair}</h3>${radioControl('widgetLayout',t.widgetLayout,[['row',t.layoutRow],['column',t.layoutColumn]])}${toggleControl('showFiveHour')}${toggleControl('showPeriodTags')}${toggleControl('showPacing')}</div><div class="field-group"><h3>${t.arc}</h3>${toggleControl('roundCaps')}${toggleControl('track')}${colorControl('track')}${toggleControl('shadow')}${toggleControl('glow')}${numberControl('backgroundOpacity')}</div>`)}
     ${section('colorsGroup',t.colors,`<div class="preset-bar"><div class="segments presets" role="group" aria-label="${t.presets}"><button type="button" id="presetDark" aria-pressed="false">${t.dark}</button><button type="button" id="presetLight" aria-pressed="false">${t.light}</button></div><span id="colorCustomBadge" class="custom-badge" hidden>${t.customPreset}</span></div><p class="note micro-hint">${t.monoHint}</p>${colorGroup(t.widget,['percent','ring','background','pill','pillText'])}${colorGroup(t.tooltip,['tooltip','tooltipText','tooltipBorder'])}${colorGroup(t.alerts,['warning','critical'])}${toggleControl('adaptiveColors')}<div class="slider-stack">${numberControl('warningAt')}${numberControl('criticalAt')}</div>${colorEditor()}<button type="button" class="text-button" id="resetColors">${t.resetColors}</button><p id="contrastHint" class="note contrast-hint" role="status"></p>`)}
     ${section('tooltipGroup',t.tooltip,`${toggleControl('tooltip')}<div class="slider-stack">${numberControl('tooltipFontSize')}${numberControl('tooltipWidth')}${numberControl('tooltipDelay')}</div><p class="note">${t.hoverHint}</p>`)}
@@ -690,7 +713,18 @@ svg{vertical-align:middle;flex-shrink:0}
 .profile-window[data-tone=critical] b{color:var(--accent-critical)}
 .profile-reset{padding-top:4px;border-top:1px solid var(--line);margin-top:2px}
 .profile-reset>span{display:block}
-.profile-checked{margin-top:auto;padding-top:2px}
+.profile-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:auto;padding-top:3px}
+.profile-checked{min-width:0}
+.profile-open{display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border:1px solid var(--line-strong);border-radius:999px;background:var(--soft);color:var(--text);font:inherit;font-size:11px;font-weight:600;line-height:1.35;cursor:pointer;white-space:nowrap;flex-shrink:0;transition:background-color .14s ease,border-color .14s ease,transform .12s ease}
+.profile-open:hover{background:var(--bg);border-color:var(--border-control)}
+.profile-open:active{transform:scale(.97)}
+.profile-open svg,.profile-switch-btn svg{width:11px;height:11px;flex-shrink:0}
+.profile-switch-bar{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.profile-switch-btn{flex:1 1 auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text);font:inherit;font-size:12px;font-weight:600;line-height:1.3;cursor:pointer;transition:background-color .14s ease,border-color .14s ease,transform .12s ease}
+.profile-switch-btn:hover{background:var(--soft);border-color:var(--border-control)}
+.profile-switch-btn:active{transform:scale(.98)}
+.profile-switch-btn[data-profile=work]{--identity:var(--accent-work)}
+.profile-switch-btn[data-profile=personal]{--identity:var(--accent-personal)}
 .profile-reset .deadline{width:fit-content;font-weight:600;line-height:1.4;font-size:11.5px;max-width:100%;margin:2px 0 0}
 .profile-reset [data-clock]{min-width:0}
 

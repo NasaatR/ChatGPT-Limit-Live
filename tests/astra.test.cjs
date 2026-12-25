@@ -225,10 +225,10 @@ test('projected chrome and non-semantic CSS are neutral, with distinct non-color
   assert.doesNotMatch(u.styles,/border-(?:left|inline-start)\s*:/);
   assert.match(u.meters(current(astra).usage),/class="alert-mark"[^>]+>!!</);
 });
-test('all packaged icon paths exist at declared dimensions and no new extension permissions are needed',()=>{
+test('all packaged icon paths exist at declared dimensions and permissions stay local-only',()=>{
   const manifest=require('../extension/manifest.json');
   assert.equal(manifest.version,require('../package.json').version);
-  assert.deepEqual(manifest.permissions,['storage','alarms']);
+  assert.deepEqual(manifest.permissions,['storage','alarms','nativeMessaging']);
   for(const script of manifest.content_scripts)assert.deepEqual(script.matches,['https://chatgpt.com/*']);
   for(const [px,name] of Object.entries(manifest.icons)){
     const png=fs.readFileSync(path.join(root,name));

@@ -1,6 +1,6 @@
 {
   "name": "chatgpt-limit-live",
-  "version": "2.3.2",
+  "version": "2.4.0",
   "private": true,
   "description": "Track ChatGPT quotas and effort, compare Personal and Work profiles, and plan saved resets with local estimates.",
   "license": "MIT",
@@ -9,7 +9,7 @@
   },
   "scripts": {
     "test": "node --test tests/*.test.cjs",
-    "check": "node --check extension/core.js && node --check extension/content.js && node --check extension/bridge.js && node --check extension/popup.js && node --check extension/ui.js && node --check extension/layout.js && node --check extension/background.js && node --check extension/tooltip.js && node --check extension/color-editor.js && node --check extension/pill.js",
+    "check": "node --check extension/core.js && node --check extension/content.js && node --check extension/bridge.js && node --check extension/popup.js && node --check extension/ui.js && node --check extension/layout.js && node --check extension/background.js && node --check extension/tooltip.js && node --check extension/color-editor.js && node --check extension/pill.js && node --check companion/host.mjs && node --check companion/setup-bridge.mjs",
     "test:browser": "node tests/browser-smoke.cjs && node tests/browser-ultra.cjs"
   }
 }

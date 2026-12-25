@@ -1,9 +1,11 @@
 /* Event-driven toolbar state. No auth tokens, cookies, or network requests here. */
 'use strict';
 importScripts('core.js');
-const C=globalThis.LimitLiveCore,KEY='limitLiveToolbar';
+const C=globalThis.LimitLiveCore,KEY='limitLiveToolbar',BRIDGE_HOST='com.nasaat.chatgpt_limit_live';
+const VALID_SLOTS=new Set(['personal','work','profile']),VALID_TARGETS=new Set(['personal','work']);
 const browserRu=()=>chrome.i18n?.getUILanguage?.().toLowerCase().startsWith('ru')||false;
 let ru=browserRu(),langLoaded=false,alarmChecked=false,toolbarCfg=C.settings();
+let profileSlot='auto',bridgeReady=false,bridgeTargets=[],bridgeDefaultSlot=null;
 const numberFormats=new Map(),timeFormats=new Map();
 let queue=Promise.resolve();
 const painted=new Map();
@@ -16,7 +18,66 @@ function resolveRu(raw){const lang=C.settings(raw).language;return lang==='ru'||
 function applySettings(raw){toolbarCfg=C.settings(raw);ru=resolveRu(raw);}
 async function syncLanguage(){
   if(!chrome.storage.local?.get)return true;
-  try{applySettings((await chrome.storage.local.get('limitLiveSettings')).limitLiveSettings);return true;}catch{return false;}
+  try{
+    applySettings((await chrome.storage.local.get('limitLiveSettings'))?.limitLiveSettings);
+    const s=(await chrome.storage.local.get('limitLiveProfileSlot'))?.limitLiveProfileSlot;
+    profileSlot=s==='personal'||s==='work'?s:'auto';
+    return true;
+  }catch{return false;}
+}
+function sendBridge(message){
+  if(typeof chrome.runtime?.sendNativeMessage!=='function')return Promise.resolve(null);
+  return new Promise(resolve=>{
+    let settled=false;
+    const done=val=>{if(!settled){settled=true;clearTimeout(timer);resolve(val);}};
+    const timer=setTimeout(()=>done(null),1500);
+    try{
+      const maybe=chrome.runtime.sendNativeMessage(BRIDGE_HOST,message,resp=>{
+        if(chrome.runtime?.lastError){done(null);return;}
+        done(resp&&typeof resp==='object'?resp:null);
+      });
+      if(maybe&&typeof maybe.then==='function'){maybe.then(r=>done(r&&typeof r==='object'?r:null),()=>done(null));}
+    }catch{done(null);}
+  });
+}
+function effectiveSlot(usage){
+  if(profileSlot==='personal'||profileSlot==='work')return profileSlot;
+  if(bridgeDefaultSlot==='personal'||bridgeDefaultSlot==='work')return bridgeDefaultSlot;
+  return C.profileKind(usage);
+}
+function mergeBridgeProfiles(data,remoteRows,now){
+  if(!data.remember||!Array.isArray(remoteRows))return;
+  for(const entry of remoteRows.slice(0,MAX_PROFILES)){
+    if(!validKey(entry?.key))continue;
+    const state=C.publicSnapshot(entry.state);
+    if(!state.usage||state.status!=='current'||!state.updatedAt||state.updatedAt>now+2000||now-state.updatedAt>=PROFILE_TTL)continue;
+    const slot=VALID_SLOTS.has(entry.slot)?entry.slot:C.profileKind(state.usage);
+    const row={...state,usage:{...state.usage,additional:[]}};
+    const localTab=Object.values(data.tabs).some(t=>t.profileKey===entry.key);
+    const found=data.profiles.find(p=>p.key===entry.key);
+    if(found){
+      if(row.updatedAt>found.state.updatedAt){found.state=row;found.remote=!localTab;}
+      if(slot==='personal'||slot==='work')found.slot=slot;
+      if(Number.isFinite(entry.seenAt))found.seenAt=Math.max(found.seenAt||0,entry.seenAt);
+    }else{
+      if(data.profiles.length>=MAX_PROFILES){
+        const oldest=data.profiles.reduce((a,b)=>a.state.updatedAt<=b.state.updatedAt?a:b);
+        if(oldest.state.updatedAt>row.updatedAt)continue;
+        data.profiles.splice(data.profiles.indexOf(oldest),1);
+      }
+      data.profiles.push({key:entry.key,state:row,slot,remote:!localTab,seenAt:Number.isFinite(entry.seenAt)?entry.seenAt:row.updatedAt});
+    }
+  }
+}
+async function syncBridge(data,pushProfile=null){
+  const req=pushProfile?{op:'sync',profile:pushProfile}:{op:'sync'};
+  const resp=await sendBridge(req);
+  if(!resp||resp.ok!==true)return false;
+  bridgeReady=true;
+  bridgeTargets=Array.isArray(resp.targets)?resp.targets.filter(x=>VALID_TARGETS.has(x)):[];
+  bridgeDefaultSlot=resp.defaultSlot==='personal'||resp.defaultSlot==='work'?resp.defaultSlot:null;
+  mergeBridgeProfiles(data,resp.profiles,Date.now());
+  return true;
 }
 async function ensureAlarmOnce(){
   if(alarmChecked)return;
@@ -38,7 +99,11 @@ function unpackProfiles(rows,now){
       if(!validKey(entry?.key)||profiles.some(p=>p.key===entry.key))continue;
       const state=C.publicSnapshot(entry.state);
       if(!state.usage||state.status!=='current'||!state.updatedAt||state.updatedAt>now+2000||now-state.updatedAt>=PROFILE_TTL)continue;
-      profiles.push({key:entry.key,state});
+      const item={key:entry.key,state};
+      if(VALID_SLOTS.has(entry.slot))item.slot=entry.slot;
+      if(entry.remote===true)item.remote=true;
+      if(Number.isFinite(entry.seenAt))item.seenAt=entry.seenAt;
+      profiles.push(item);
     }
   }
   return profiles;
@@ -47,14 +112,17 @@ function tabContext(usage,source){
   const {model,speed,effort,...quota}=usage;
   return {...quota,...C.modelInfo(source)};
 }
-function remember(data,key,state,foreground=false){
+function remember(data,key,state,foreground=false,slot=null){
   const now=Date.now();
   if(!data.remember||!validKey(key)||state.status!=='current'||!state.usage||
       !state.updatedAt||state.updatedAt>now+2000||now-state.updatedAt>=PROFILE_TTL)return;
   // Retain just the shared windows and reset data, never other quota names.
   const row={...state,usage:{...state.usage,additional:[]}};
+  const resolvedSlot=slot==='personal'||slot==='work'?slot:effectiveSlot(row.usage);
   const found=data.profiles.find(p=>p.key===key);
   if(found){
+    found.remote=false;
+    if(resolvedSlot==='personal'||resolvedSlot==='work')found.slot=resolvedSlot;
     // A selector change updates the active context without inventing a
     // newer quota reading. Hidden tabs cannot replace the focused choice.
     if(row.updatedAt>found.state.updatedAt)found.state=row;
@@ -68,9 +136,10 @@ function remember(data,key,state,foreground=false){
     if(oldest.state.updatedAt>row.updatedAt)return;
     data.profiles.splice(data.profiles.indexOf(oldest),1);
   }
-  data.profiles.push({key,state:row});
+  data.profiles.push({key,state:row,slot:resolvedSlot,remote:false});
 }
 function overview(data,activeTabId){
+  const now=Date.now();
   const tabId=hasTab(data.tabs,activeTabId)?activeTabId:data.selected;
   const tab=hasTab(data.tabs,tabId)?data.tabs[tabId]:null;
   let state=tab?.state??null;
@@ -81,8 +150,8 @@ function overview(data,activeTabId){
     if(tab){
       const index=rows.findIndex(p=>p.key===tab.profileKey);
       if(index<0){
-        if(!state.updatedAt||Date.now()-state.updatedAt>=PROFILE_TTL)rows.length=0;
-        else rows.unshift({key:tab.profileKey,state});
+        if(!state.updatedAt||now-state.updatedAt>=PROFILE_TTL)rows.length=0;
+        else rows.unshift({key:tab.profileKey,state,slot:effectiveSlot(state.usage)});
       }else if(state.status==='current'&&rows[index].state.updatedAt>state.updatedAt){
         // Quota is shared across tabs. The selected model, effort and speed
         // belong to this particular composer, even on an older reading.
@@ -92,15 +161,19 @@ function overview(data,activeTabId){
     }
     const counts=new Map();
     for(const row of rows.slice(0,MAX_PROFILES)){
-      const kind=C.profileKind(row.state.usage);
+      const active=tab?.profileKey===row.key;
+      const kind=row.slot==='personal'||row.slot==='work'?row.slot:C.profileKind(row.state.usage);
       const number=(counts.get(kind)||0)+1;
       counts.set(kind,number);
-      const active=tab?.profileKey===row.key;
-      const connected=Object.values(data.tabs).some(t=>t.profileKey===row.key&&t.state?.status==='current'&&t.state.updatedAt===row.state.updatedAt);
-      profiles.push({kind,number,active,connected,state:active?state:row.state});
+      const localLive=Object.values(data.tabs).some(t=>t.profileKey===row.key&&t.state?.status==='current'&&t.state.updatedAt===row.state.updatedAt);
+      const remoteLive=row.remote===true&&now-(row.state?.updatedAt||0)<180000;
+      const connected=localLive||remoteLive;
+      const openTarget=!active&&bridgeReady&&bridgeTargets.includes(kind)?kind:null;
+      profiles.push({kind,number,active,connected,openTarget,state:active?state:row.state});
     }
   }
-  return {tabId:state?Number(tabId):null,state,profiles,remember:data.remember};
+  const activeKind=tab?.profileKey?(profiles.find(p=>p.active)?.kind||effectiveSlot(state?.usage)):(profileSlot!=='auto'?profileSlot:bridgeDefaultSlot);
+  return {tabId:state?Number(tabId):null,state,profiles,remember:data.remember,bridge:{ready:bridgeReady,targets:bridgeTargets.slice(),slot:profileSlot,defaultSlot:bridgeDefaultSlot,activeKind:activeKind||null}};
 }
 
 
@@ -227,6 +300,16 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
         old.state.status==='current'&&old.state.updatedAt>state.updatedAt;
       if(!delayed)data.tabs[id]={state,profileKey,seenAt:Date.now()};
       if(!delayed)remember(data,profileKey,state,message.foreground===true);
+      if(!delayed&&data.remember&&profileKey&&state.status==='current'&&state.usage){
+        const slot=effectiveSlot(state.usage);
+        const pushed={key:profileKey,slot,state:{...state,usage:{...state.usage,additional:[]}}};
+        await syncBridge(data,pushed);
+        // If bridge supplied a defaultSlot for this extension ID, keep local slot in sync
+        if(profileSlot==='auto'&&bridgeDefaultSlot){
+          const localEntry=data.profiles.find(p=>p.key===profileKey);
+          if(localEntry)localEntry.slot=bridgeDefaultSlot;
+        }
+      }
       if(message.foreground===true||data.selected===null)data.selected=id;
       const entries=Object.entries(data.tabs);
       if(entries.length>32)data.tabs=Object.fromEntries(entries.sort((a,b)=>
@@ -237,20 +320,55 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
       respond({ok:true});
     }).catch(()=>respond({ok:false}));return true;
   }
-  if((message?.type==='limit-live-overview'||message?.type==='limit-live-compare')&&trustedPopup(sender)){
+  if((message?.type==='limit-live-overview'||message?.type==='limit-live-compare'||message?.type==='limit-live-set-slot')&&trustedPopup(sender)){
     enqueue(async()=>{
-      if(message.incognito===true){respond({tabId:null,state:null,profiles:[],remember:false});return;}
+      if(message.incognito===true){respond({tabId:null,state:null,profiles:[],remember:false,bridge:{ready:false,targets:[],slot:'auto',defaultSlot:null,activeKind:null}});return;}
       const data=await load();
       if(message.type==='limit-live-compare'){
         if(typeof message.enabled!=='boolean'){respond({ok:false});return;}
         data.remember=message.enabled;
         data.profiles=[];
-        if(data.remember)for(const t of Object.values(data.tabs))remember(data,t.profileKey,t.state);
+        if(data.remember){
+          for(const t of Object.values(data.tabs))remember(data,t.profileKey,t.state);
+          await syncBridge(data,null);
+        }else{
+          await sendBridge({op:'clear'});
+        }
         await store(data);
+      }else if(message.type==='limit-live-set-slot'){
+        const nextSlot=message.slot;
+        if(!['auto','personal','work'].includes(nextSlot)){respond({ok:false});return;}
+        profileSlot=nextSlot;
+        try{await chrome.storage.local?.set?.({limitLiveProfileSlot:nextSlot});}catch{}
+        const selTab=hasTab(data.tabs,message.activeTabId)?data.tabs[message.activeTabId]:(hasTab(data.tabs,data.selected)?data.tabs[data.selected]:null);
+        if(data.remember&&selTab?.profileKey&&selTab.state?.status==='current'&&selTab.state.usage){
+          const resolved=effectiveSlot(selTab.state.usage);
+          remember(data,selTab.profileKey,selTab.state,true,resolved);
+          await syncBridge(data,{key:selTab.profileKey,slot:resolved,state:{...selTab.state,usage:{...selTab.state.usage,additional:[]}}});
+        }else{
+          await syncBridge(data,null);
+        }
+        await store(data);
+      }else if(data.remember){
+        const before=JSON.stringify(data.profiles);
+        await syncBridge(data,null);
+        if(JSON.stringify(data.profiles)!==before)await store(data);
+      }else{
+        // Even with comparison off, probe bridge targets so 1-click window switcher remains available
+        await syncBridge(data,null);
       }
       await paint((hasTab(data.tabs,data.selected)?data.tabs[data.selected].state:null)||{status:'offline'});
       respond({ok:true,...overview(data,message.activeTabId)});
-    }).catch(()=>respond({ok:false,tabId:null,state:null,profiles:[]}));
+    }).catch(()=>respond({ok:false,tabId:null,state:null,profiles:[],bridge:{ready:false,targets:[],slot:'auto',defaultSlot:null,activeKind:null}}));
+    return true;
+  }
+  if(message?.type==='limit-live-open-profile'&&trustedPopup(sender)){
+    enqueue(async()=>{
+      const target=message.target;
+      if(!VALID_TARGETS.has(target)){respond({ok:false});return;}
+      const resp=await sendBridge({op:'open',target});
+      respond({ok:!!resp?.ok});
+    }).catch(()=>respond({ok:false}));
     return true;
   }
   return false;

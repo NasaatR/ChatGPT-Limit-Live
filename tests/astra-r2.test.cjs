@@ -20,12 +20,12 @@ function ui(lang='en'){
 }
 const weekly={remaining_percentage:82.75,limit_window_minutes:10080,reset_at:NOW+24*H};
 const counter={primary_window:{remaining_percent:17,limit_window_seconds:18000}};
-test('2.3.2 matches the package and MV3 manifest and adds no network permissions',()=>{
+test('2.4.0 matches the package and MV3 manifest and adds no network permissions',()=>{
   const manifest=require('../extension/manifest.json');
-  assert.equal(manifest.version,'2.3.2');
+  assert.equal(manifest.version,'2.4.0');
   assert.equal(manifest.version,require('../package.json').version);
   assert.equal(manifest.host_permissions,undefined);
-  assert.deepEqual(manifest.permissions,['storage','alarms']);
+  assert.deepEqual(manifest.permissions,['storage','alarms','nativeMessaging']);
 });
 test('combined variants win over a separate meter and never inherit its 5h period',()=>{
   for(const payload of [{combined_pool:{weekly}},{rate_limits:{work_codex_excel:{windows:[weekly]}}},
