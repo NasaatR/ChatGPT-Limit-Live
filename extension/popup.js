@@ -5,7 +5,7 @@ let view='overview',prefSection='geometryGroup',mountedLanguage='',errorMessage=
 let defaultPreset=null,jsonBoxOpen=false,jsonDraft='',refreshBusy=false,lastManualRefreshAt=0,statusCopied=false,copyFeedbackTimer=null;
 let previewDraft=null,failedCfg=null,copyBusy=false;
 let profiles=[],remember=true,comparisonBusy=false,clockTimer=null,overviewRevision=0,privateTab=false;
-let bridge={ready:false,targets:[],slot:'auto',defaultSlot:null,activeKind:null},openBusy=false;
+let bridge={ready:false,targets:[],slot:'auto',defaultSlot:null,activeKind:null},openBusy=false,openBusyTarget=null;
 const resetGuards=new Set();
 const version=chrome.runtime.getManifest?.().version||'',htmlCache=new Map(),els=new Map();
 const q=id=>{let node=els.get(id);if(!node){node=document.getElementById(id);if(node)els.set(id,node);}return node;};
@@ -112,6 +112,7 @@ function render(){
   const emptyState=!state?'empty':state.status==='loading'||state.status==='switching'?'loading':['signedOut','forbidden','limited','unsupported','identity','offline'].includes(state.status)?'error':'empty';
   q('meters').setAttribute('aria-busy',String(!state?.usage&&emptyState==='loading'));
   setHTML('profiles',UI.profilesHTML(remember?profiles:[],cfg,!!state?.usage,Date.now(),bridge));
+  syncOpenBusy();
   q('compareProfiles').checked=remember;
   q('compareProfiles').disabled=privateTab||comparisonBusy||overviewRevision===0;
   const slotWrap=q('bridgeSlotWrap');
@@ -419,17 +420,27 @@ async function copyStatus(){
     setError();render();return true;
   }catch{setError('','transferError');render();return false;}
 }
+function syncOpenBusy(){
+  const container=q('profiles');
+  if(!container?.querySelectorAll)return;
+  for(const btn of container.querySelectorAll('[data-open-target]')){
+    const isTarget=openBusy&&btn.getAttribute('data-open-target')===openBusyTarget;
+    btn.disabled=openBusy;
+    if(isTarget)btn.setAttribute('aria-busy','true');
+    else btn.removeAttribute('aria-busy');
+  }
+}
 async function openProfileWindow(target){
   if(openBusy||!['work','personal'].includes(target))return false;
-  openBusy=true;
+  openBusy=true;openBusyTarget=target;syncOpenBusy();
   try{
     const res=await chrome.runtime.sendMessage({type:'limit-live-open-profile',target});
     if(!res||res.ok!==true)throw Error('Open failed');
     setError();
     return true;
   }catch{
-    setError('','openError');render();return false;
-  }finally{openBusy=false;}
+    setError('','openError');if(!closed)render();return false;
+  }finally{openBusy=false;openBusyTarget=null;if(!closed)syncOpenBusy();}
 }
 async function setProfileSlot(slot){
   if(comparisonBusy||!['auto','personal','work'].includes(slot))return false;

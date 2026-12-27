@@ -247,4 +247,15 @@ test('ui.profilesHTML renders Open button on inactive peer card and quick-switch
   );
   assert.match(htmlDual, /class="profile-open"[^>]*data-open-target="work"/);
   assert.doesNotMatch(htmlDual, /class="profile-switch-bar"/);
+
+  // CLL-1: footer wraps cleanly, timestamp truncates instead of crushing, Open button meets 24px min target
+  assert.match(UI.styles, /\.profile-foot\{[^}]*flex-wrap:wrap/);
+  assert.match(UI.styles, /\.profile-checked\{[^}]*white-space:nowrap[^}]*text-overflow:ellipsis/);
+  assert.match(UI.styles, /\.profile-open\{[^}]*min-height:24px/);
+
+  // CLL-2: openProfileWindow exposes busy/disabled feedback across popup rerenders
+  const popupSrc = fs.readFileSync(path.join(ROOT, 'extension', 'popup.js'), 'utf8');
+  assert.match(popupSrc, /function syncOpenBusy\(/);
+  assert.match(popupSrc, /aria-busy','true'/);
+  assert.match(popupSrc, /if\(!closed\)syncOpenBusy\(\);/);
 });
