@@ -1,6 +1,7 @@
 /* Hover/focus details are rendered only while open and never change drag bounds. */
 (()=>{
 'use strict';
+const C=globalThis.LimitLiveCore;
 class HoverDetails {
   constructor(host,targets,tip,state,settings,pinTargets=[]){
     this.host=host;this.targets=targets;this.tip=tip;this.state=state;this.settings=settings;this.open=false;this.pinned=false;this.tip.hidden=true;this.hovered=false;this.dismissed=false;this.tipFocused=false;this.lastFocus=null;this.active=targets[0];this.showTimer=null;this.hideTimer=null;this.posFrame=null;this.listening=false;this.lastLeft='';this.lastTop='';this.markup='';this.cleanups=[];
@@ -14,10 +15,17 @@ class HoverDetails {
       on(target,'pointerleave',()=>{this.hovered=false;this.dismissed=false;if(!this.pinned)this.scheduleHide()});
       on(target,'focusin',e=>{this.active=target;this.lastFocus=e?.target&&target.contains?.(e.target)?e.target:null;this.schedule()});
       on(target,'focusout',e=>{if(e?.relatedTarget&&(target.contains?.(e.relatedTarget)||this.tip.contains?.(e.relatedTarget)))return;this.dismissed=false;if(!this.pinned)this.scheduleHide()});
-      on(target,'pointerdown',e=>{down=pinSet.has(target)?{x:e?.clientX??0,y:e?.clientY??0}:null;if(!this.pinned)this.hide()});
+      on(target,'pointerdown',e=>{
+        down=pinSet.has(target)&&(e?.button??0)===0&&e?.isPrimary!==false?
+          {id:e?.pointerId,x:e?.clientX??0,y:e?.clientY??0}:null;
+        if(!this.pinned)this.hide();
+      });
+      on(target,'pointermove',e=>{
+        if(down&&e.pointerId===down.id&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>=3)down=null;
+      });
       on(target,'pointercancel',()=>{down=null;this.hide()});
       on(target,'pointerup',e=>{
-        if(down&&Math.hypot((e?.clientX??down.x)-down.x,(e?.clientY??down.y)-down.y)<3&&this.host.dataset.dragging!=='yes'){
+        if(down&&down.id===e?.pointerId&&Math.hypot((e?.clientX??down.x)-down.x,(e?.clientY??down.y)-down.y)<3&&this.host.dataset.dragging!=='yes'){
           down=null;this.active=target;this.lastFocus=e?.target&&target.contains?.(e.target)?e.target:null;this.dismissed=false;
           if(this.pinned&&this.open){this.hide();}
           else if(this.allowed()){this.pinned=true;this.showNow();}
@@ -27,7 +35,7 @@ class HoverDetails {
       });
       if(pinSet.has(target)){
         on(target,'keydown',e=>{
-          if(e.repeat||e.key!=='Enter'&&e.key!==' ')return;
+          if(!['Enter','Space'].includes(C.shortcutCode(e)))return;
           if(e.target?.matches?.('button,a,input,select,textarea,summary'))return;
           e.preventDefault();this.active=target;this.lastFocus=e?.target&&target.contains?.(e.target)?e.target:null;this.dismissed=false;
           if(this.pinned&&this.open)this.hide();
@@ -39,9 +47,13 @@ class HoverDetails {
     on(tip,'pointerleave',()=>{if(!this.pinned)this.scheduleHide()});
     on(tip,'focusin',()=>{this.tipFocused=true;clearTimeout(this.hideTimer);this.hideTimer=null});
     on(tip,'focusout',e=>{if(!e?.relatedTarget||!tip.contains?.(e.relatedTarget))this.tipFocused=false;if(!this.open)return;if(e?.relatedTarget&&(tip.contains?.(e.relatedTarget)||targets.some(t=>t.contains?.(e.relatedTarget))))return;this.dismissed=false;if(!this.pinned)this.scheduleHide()});
-    on(host,'keydown',e=>{if(e.key==='Escape'&&(this.open||this.showTimer!==null)){this.dismissed=true;this.hide(true);e.stopPropagation?.()}});
+    const dismiss=e=>{
+      if(!(this.open||this.showTimer!==null)||C.shortcutCode(e)!=='Escape')return false;
+      this.dismissed=true;this.hide(true);return true;
+    };
+    on(host,'keydown',e=>{if(dismiss(e)){e.preventDefault?.();e.stopPropagation?.();}});
     this.onOutside=e=>{if(!this.pinned)return;const path=e?.composedPath?.()||[e?.target];if(!path.includes(this.host))this.hide();};
-    this.onDocEscape=e=>{if(e.key==='Escape'&&(this.open||this.showTimer!==null)){this.dismissed=true;this.hide(true);}};
+    this.onDocEscape=e=>{if(e.code==='Escape'||e.key==='Escape')dismiss(e);};
     this.schedulePosition=()=>{
       if(!this.open)return;
       if(typeof requestAnimationFrame==='function'){
@@ -59,7 +71,11 @@ class HoverDetails {
   allowed(){const cfg=this.settings();return cfg.tooltip&&!cfg.hidden&&!this.dismissed&&this.host.dataset.dragging!=='yes';}
   showNow(){clearTimeout(this.showTimer);clearTimeout(this.hideTimer);this.showTimer=null;this.hideTimer=null;if(!this.allowed())return;this.open=true;this.tip.hidden=false;this.bindViewport(true);this.update();}
   schedule(){clearTimeout(this.hideTimer);this.hideTimer=null;if(!this.allowed())return;if(this.open){this.update();return;}if(this.showTimer!==null)return;this.showTimer=setTimeout(()=>{this.showTimer=null;if(!this.allowed())return;this.open=true;this.tip.hidden=false;this.bindViewport(true);this.update()},this.settings().tooltipDelay);}
-  scheduleHide(){clearTimeout(this.showTimer);this.showTimer=null;clearTimeout(this.hideTimer);this.hideTimer=setTimeout(()=>this.hide(),140);}
+  scheduleHide(){
+    if(this.tipFocused)return;
+    clearTimeout(this.showTimer);this.showTimer=null;clearTimeout(this.hideTimer);
+    this.hideTimer=setTimeout(()=>this.hide(),140);
+  }
   hide(restoreFocus=false){
     const returnFocus=restoreFocus&&this.tipFocused;
     clearTimeout(this.showTimer);clearTimeout(this.hideTimer);this.showTimer=null;this.hideTimer=null;this.cancelPosFrame();this.pinned=false;this.open=false;this.tipFocused=false;this.tip.hidden=true;this.bindViewport(false);this.tip.scrollTop=0;

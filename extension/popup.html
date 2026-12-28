@@ -12,7 +12,15 @@
   </style>
 </head>
 <body class="popup-body">
+  <span id="copyAnnouncement" class="sr-only" role="status"></span>
   <main id="app"></main>
+  <dialog id="manualCopy" aria-labelledby="manualCopyLabel">
+    <form method="dialog">
+      <label id="manualCopyLabel" for="manualCopyText"></label>
+      <textarea id="manualCopyText" class="json-box" rows="5" readonly spellcheck="false"></textarea>
+      <button id="manualCopyDone" class="done-button" type="submit"></button>
+    </form>
+  </dialog>
   <script src="core.js"></script>
   <script src="ui.js"></script>
   <script src="color-editor.js"></script>

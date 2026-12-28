@@ -15,7 +15,184 @@ function pending(){
   const promise=new Promise(done=>{resolve=done;});
   return {promise,resolve};
 }
+test('popup startup keeps the newer storage change if the initial read resolves last',async()=>{
+  const r=popup(false,{language:'en',theme:'light'});
+  await r.ctx.chrome.storage.local.set({limitLiveSettings:{language:'ru',theme:'dark'}});
+  await r.settle();
+  assert.equal(r.document.documentElement.lang,'ru');
+  assert.equal(r.document.documentElement.dataset.theme,'dark');
+  r.events.pagehide();
+});
+test('a reset to defaults or preset deletion during popup startup also wins over the stale read',async()=>{
+  const r=popup(false,{language:'ru',theme:'light'}),{local}=r.ctx.chrome.storage;
+  const oldPreset=r.ctx.LimitLiveCore.exportSettings({diameter:96});
+  const pendingPreset=pending(),reading=pending();
+  local.get=async()=>{reading.resolve();return pendingPreset.promise;};
+  await local.remove('limitLiveSettings');
+  await reading.promise;
+  await local.remove('limitLiveDefaultPreset');
+  pendingPreset.resolve({limitLiveDefaultPreset:oldPreset});
+  await r.settle();
+  assert.equal(r.document.documentElement.lang,'en');
+  assert.equal(r.elements.get('applyDefaultPreset').disabled,true);
+  r.events.pagehide();
+});
+test('all three copy actions confirm only after success, preserve labels and clear feedback on teardown',async()=>{
+  const {el,events,ctx,getClipboard}=await settings({appearanceVersion:6,backgroundOpacity:0,roundCaps:false});
+  const footer=el('status').textContent;
+  for(const id of ['copyStatus','copyAppearance','copySettings']){
+    const btn=el(id);
+    assert.equal(await btn.onclick(),true);
+    assert.equal(btn.dataset.copied,'yes');
+    assert.match(btn.innerHTML,/pathLength="1"/);
+    if(id!=='copyStatus'){
+      assert.ok(btn.innerHTML.includes(ctx.LimitLiveUI.t[id]));
+      const snap=JSON.parse(getClipboard());
+      assert.equal((snap.settings||snap.appearance).backgroundOpacity,0);
+      assert.equal((snap.settings||snap.appearance).roundCaps,false);
+      assert.doesNotMatch(getClipboard(),/profileKey|usage|account|workspace|business|limitLiveCache/);
+    }
+    assert.equal(el('status').textContent,footer);
+  }
+  assert.equal(el('copyAppearance').dataset.copied,'no');
+  events.pagehide();
+});
+test('denied clipboard selects status or backup manually without erasing a draft, including an empty one',async()=>{
+  const {el,ctx,document}=await settings(undefined,{clipboardFails:true});
+  const modal=el('manualCopy'),text=el('manualCopyText');
+  modal.showModal=()=>{modal.open=true;};
+  modal.close=()=>{modal.open=false;modal.onclose();};
+  assert.equal(await el('copyStatus').onclick(),false);
+  assert.equal(modal.open,true);
+  assert.equal(document.activeElement,text);
+  assert.match(text.value,/73\.4% remaining/);
+  assert.equal(text.selected,true);
+  assert.equal(el('copyStatus').dataset.copied,'no');
+  modal.close();
+  assert.equal(text.value,'');
+  el('pref_backupGroup').onclick();
+  for(const draft of ['unfinished','']){
+    el('toggleJsonBox').onclick();
+    const box=el('settingsJsonBox');
+    box.value=draft;box.oninput({target:box});
+    box.onkeydown({key:'Escape',code:'Escape',preventDefault(){},stopPropagation(){}});
+    assert.equal(el('jsonPanel').hidden,true);
+    assert.equal(await el('copySettings').onclick(),false);
+    assert.equal(modal.open,true);
+    assert.ok(ctx.LimitLiveCore.importSettings(text.value));
+    modal.close();el('toggleJsonBox').onclick();
+    assert.equal(box.value,draft);
+    el('toggleJsonBox').onclick();
+  }
+});
+test('late status copy is ignored after popup close and rapid copy clicks share the in-flight write',async()=>{
+  const {el,ctx,events}=await settings();
+  const wait=pending();let count=0;
+  ctx.navigator.clipboard.writeText=()=>{count++;return wait.promise;};
+  const first=el('copyStatus').onclick(),second=el('copyStatus').onclick();
+  events.pagehide();wait.resolve();
+  assert.deepEqual(await Promise.all([first,second]),[false,false]);
+  assert.equal(count,1);
+  assert.equal(el('copyStatus').dataset.copied,'no');
+});
+test('slot updates supersede stale polls and do not stop subsequent refreshes',async()=>{
+  const {el,ctx,settle}=await settings();
+  const wait=pending();
+  const result=slot=>({ok:true,tabId:1,bridge:{ready:true,slot,targets:['work']},profiles:[],remember:true});
+  ctx.chrome.runtime.sendMessage=msg=>msg.type==='limit-live-overview'?wait.promise:result(msg.slot);
+  const stale=ctx.refresh();await settle();
+  await el('profileSlot_personal').onclick();
+  wait.resolve(result('work'));await stale;
+  assert.equal(el('profileSlot_personal').attrs['aria-checked'],'true');
+  assert.equal(el('profileSlot_auto').attrs.tabindex,'-1');
+  await ctx.refresh();
+  assert.equal(el('profileSlot_work').attrs['aria-checked'],'true');
+});
+test('aborted eyedropper cannot disable a new picker, post an obsolete error or write into a different color',async()=>{
+  const {el,ctx,writes}=await settings();
+  const first=pending(),second=pending();let calls=0;
+  ctx.AbortController=AbortController;
+  ctx.EyeDropper=class {open(){return [first,second][calls++].promise;}};
+  el('color_ring').onclick();
+  const pick=el('colorEyeDropper'),one=pick.onclick();
+  el('color_percent').onclick();
+  const two=pick.onclick();
+  assert.equal(calls,2);
+  first.resolve({sRGBHex:'#123456'});await one;
+  assert.equal(pick.disabled,true);
+  assert.equal(writes.length,0);
+  second.resolve({sRGBHex:'#112233'});await two;
+  assert.equal(pick.disabled,false);
+  assert.equal(writes[0].limitLiveSettings.colorOverrides.percent,'#112233');
+});
+test('late slider events after RGB reset restore the focused rail as well as the saved color',async()=>{
+  const {el,saved}=await settings({colorOverrides:{ring:'#000102'}});
+  el('color_ring').onclick();
+  const range=el('colorR');range.focus();
+  await range.onkeydown({code:'Delete',preventDefault(){}});
+  range.value='5';range.oninput({target:range});
+  assert.equal(range.value,'237');
+  assert.equal(saved.limitLiveSettings.colorOverrides.ring,'#ed0102');
+});
+test('physical popup shortcuts ignore 229, shadow editors and modal dialogs, including local keys',async()=>{
+  const {el,document,writes,ctx,settle,tabMessages}=await settings({appearanceVersion:6,diameter:80});
+  const preventDefault=()=>assert.fail('protected key was captured');
+  const guarded=[{isComposing:true},{keyCode:229},{repeat:true},{altKey:true},{defaultPrevented:true}];
+  for(const extra of [...guarded,{composedPath:()=>[{tagName:'TEXTAREA'}]}]){
+    document.keydown({code:'KeyO',key:'щ',preventDefault,...extra});
+  }
+  document.querySelector=()=>({open:true});
+  document.keydown({code:'Digit3',key:'3',preventDefault});
+  document.querySelector=()=>null;
+  el('color_ring').onclick();
+  for(const extra of guarded){
+    document.keydown({code:'Escape',key:'Escape',preventDefault,stopPropagation(){},...extra});
+    for(const id of ['diameterPrefRange','colorG']){
+      el(id).onkeydown({code:'Delete',key:'Delete',preventDefault,...extra});
+    }
+    for(const id of ['diameterPrefNumber','hex_ring','colorRNumber']){
+      el(id).onkeydown({code:'Enter',key:'Enter',target:el(id),preventDefault,...extra});
+    }
+    for(const id of ['settings','pref_colorsGroup','modeCompact','theme_dark']){
+      el(id).onkeydown({code:'ArrowRight',key:'ArrowRight',preventDefault,...extra});
+    }
+  }
+  assert.equal(el('colorEditor').hidden,false);
+  assert.equal(writes.length,0);
+  document.keydown({code:'Escape',key:'э',preventDefault(){},stopPropagation(){}});
+  assert.equal(el('colorEditor').hidden,true);
+  await el('diameterPrefRange').onkeydown({code:'Delete',key:'ю',preventDefault(){}});
+  assert.equal(el('diameterPrefNumber').value,'50');
+  for(let n=1;n<=5;n++){
+    document.keydown({code:'Digit'+n,key:'ъ',preventDefault(){}});
+    assert.equal(el(ctx.LimitLiveUI.settingsSections[n-1][0]).hidden,false);
+  }
+  document.keydown({code:'KeyO',key:'щ',preventDefault(){}});
+  document.keydown({code:'KeyR',key:'к',preventDefault(){}});
+  await settle();
+  assert.equal(tabMessages[0].msg.type,'limit-live-refresh');
+});
 
+test('Escape closes the visible JSON panel from a button without discarding the draft or skipping a layer',async()=>{
+  const {el,document}=await settings();
+  el('pref_backupGroup').onclick();el('toggleJsonBox').onclick();
+  const box=el('settingsJsonBox');
+  box.value='unfinished';box.oninput({target:box});
+  el('applyJsonBtn').focus();
+  const key={code:'Escape',target:document.activeElement,preventDefault(){},stopPropagation(){}};
+  document.keydown({...key,repeat:true});
+  assert.equal(el('jsonPanel').hidden,false);
+  document.keydown(key);
+  assert.equal(el('jsonPanel').hidden,true);
+  assert.equal(document.activeElement,el('toggleJsonBox'));
+  el('toggleJsonBox').onclick();
+  assert.equal(box.value,'unfinished');
+  el('pref_colorsGroup').onclick();el('color_ring').onclick();
+  document.keydown(key);
+  assert.equal(el('colorEditor').hidden,true);
+  el('pref_backupGroup').onclick();
+  assert.equal(el('jsonPanel').hidden,false);
+});
 test('exact edits preview locally and Escape restores the original rail and preview',async()=>{
   const {el,saved}=await settings({diameter:76,ringWidth:8});
   const field=el('diameterPrefNumber'),preview=el('appearancePreview');

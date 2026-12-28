@@ -20,8 +20,9 @@ class ColorEditor {
       };
       input.onchange=e=>{const normalized=C.color(e.target.value),result=this.commit(key,e.target.value);if(normalized)e.target.value=normalized;return result;};
       input.onkeydown=e=>{
-        if(e.key==='Enter'){e.preventDefault();const normalized=C.color(input.value);if(normalized){input.value=normalized;this.commit(key,normalized);return this.close();}return this.commit(key,input.value);}
-        if(e.key==='Escape'){
+        const code=C.shortcutCode(e,{field:true});
+        if(code==='Enter'){e.preventDefault();const normalized=C.color(input.value);if(normalized){input.value=normalized;this.commit(key,normalized);return this.close();}return this.commit(key,input.value);}
+        if(code==='Escape'){
           const effective=UI.effectiveColors(this.getSettings())[key];
           const wasInvalid=input.getAttribute?.('aria-invalid')==='true';
           if(!wasInvalid&&C.color(input.value)===effective)return;
@@ -43,12 +44,19 @@ class ColorEditor {
       };
       slider.onpointerdown=()=>this.channelGuard.delete(channel);
       slider.onkeydown=e=>{
-        if(['Delete','Backspace'].includes(e.code||e.key)){e.preventDefault();return this.resetChannel(i,channel);}
-        this.channelGuard.delete(channel);
+        const code=C.shortcutCode(e,{field:true});
+        if(['Delete','Backspace'].includes(code)){e.preventDefault();return this.resetChannel(i,channel);}
+        if(code)this.channelGuard.delete(channel);
       };
       slider.setAttribute?.('aria-keyshortcuts','Delete');
-      slider.oninput=e=>{if(this.channelGuard.has(channel))return;return applyChannel(e.target.value,120);};
-      slider.onchange=()=>{if(this.channelGuard.has(channel))return Promise.resolve(false);return this.flush();};
+      const afterReset=()=>{
+        if(!this.key||!this.channelGuard.has(channel))return false;
+        const hex=UI.effectiveColors(this.getSettings())[this.key];
+        slider.value=String(parseInt(hex.slice(1+i*2,3+i*2),16));
+        return true;
+      };
+      slider.oninput=e=>{if(!afterReset())return applyChannel(e.target.value,120);};
+      slider.onchange=()=>afterReset()?Promise.resolve(false):this.flush();
       slider.ondblclick=()=>this.resetChannel(i,channel);
       if(num){
         num.oninput=e=>{
@@ -63,8 +71,9 @@ class ColorEditor {
           num.setAttribute?.('aria-invalid','false');this.error('');return applyChannel(n,0);
         };
         num.onkeydown=e=>{
-          if(e.key==='Enter'){e.preventDefault();return num.onchange(e);}
-          if(e.key==='Escape'&&this.key){
+          const code=C.shortcutCode(e,{field:true});
+          if(code==='Enter'){e.preventDefault();return num.onchange(e);}
+          if(code==='Escape'&&this.key){
             const current=parseInt(UI.effectiveColors(this.getSettings())[this.key].slice(1+i*2,3+i*2),16);
             const raw=String(num.value).trim(),n=Number(raw);
             const wasInvalid=num.getAttribute?.('aria-invalid')==='true';
@@ -75,7 +84,7 @@ class ColorEditor {
             if(wasInvalid)this.clearValidationError();
           }
         };
-        num.addEventListener?.('wheel',()=>{if(this.root.activeElement===num)num.blur?.();},{passive:true});
+        num.addEventListener?.('wheel',e=>{if(this.root.activeElement===num)e.preventDefault();},{passive:false});
       }
     }
     UI.colorSamples.forEach((hex,i)=>this.q('colorSample'+i).onclick=()=>this.key&&this.commit(this.key,hex));
@@ -83,9 +92,19 @@ class ColorEditor {
     this.q('colorDone').onclick=()=>this.close();
     this.q('colorEyeDropper').hidden=typeof globalThis.EyeDropper!=='function';
     this.q('colorEyeDropper').onclick=()=>this.pick();
-    this.keydown=e=>{if(!e.defaultPrevented&&e.key==='Escape'&&this.key){e.preventDefault();e.stopPropagation();this.close();}};root.addEventListener?.('keydown',this.keydown);
+    this.keydown=e=>{
+      if(!this.key)return;
+      const field=!!e.target?.closest?.('.slider-field,.color-item,.color-editor');
+      if(C.shortcutCode(e,{field})==='Escape'){e.preventDefault();e.stopPropagation();this.close();}
+    };
+    root.addEventListener?.('keydown',this.keydown);
   }
-  destroy(){this.key=null;this.picker?.abort();this.picker=null;this.els.clear();this.root.removeEventListener?.('keydown',this.keydown);}
+  cancelPick(){
+    if(!this.picker)return;
+    this.picker.abort();this.picker=null;
+    this.q('colorEyeDropper').disabled=false;
+  }
+  destroy(){this.key=null;this.cancelPick();this.els.clear();this.root.removeEventListener?.('keydown',this.keydown);}
   baseColor(key){
     const cfg=this.getSettings(),dark=cfg.theme==='system'?(globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches??true):cfg.theme!=='light';
     return C.palette(cfg.theme,dark)[key];
@@ -121,14 +140,14 @@ class ColorEditor {
   }
   open(key){
     if(this.key===key)return this.close();
-    this.picker?.abort();
+    this.cancelPick();
     if(this.key)this.q('color_'+this.key).setAttribute('aria-expanded','false');
     this.channelGuard.clear();this.key=key;this.q('color_'+key).setAttribute('aria-expanded','true');
     this.q('colorItem_'+key).after(this.q('colorEditor'));this.q('colorEditor').hidden=false;this.q('colorSaveStatus').hidden=true;this.update();
     this.q('colorEditor').scrollIntoView?.({block:'nearest',behavior:'instant'});
   }
   close(restoreFocus=true){
-    const key=this.key;this.picker?.abort();this.key=null;this.q('colorEditor').hidden=true;this.q('colorSaveStatus').hidden=false;
+    const key=this.key;this.cancelPick();this.key=null;this.q('colorEditor').hidden=true;this.q('colorSaveStatus').hidden=false;
     let hadInvalidChannel=false;
     const effective=key?UI.effectiveColors(this.getSettings())[key]:null;
     for(const [i,channel] of ['R','G','B'].entries()){
@@ -167,8 +186,8 @@ class ColorEditor {
     if(!this.key||typeof globalThis.EyeDropper!=='function'||this.picker)return;
     const key=this.key,controller=new AbortController();this.picker=controller;this.q('colorEyeDropper').disabled=true;
     try{const result=await new globalThis.EyeDropper().open({signal:controller.signal});if(!controller.signal.aborted&&this.key===key)await this.commit(key,result.sRGBHex);}
-    catch(e){if(e.name!=='AbortError')this.error(t.pickUnavailable);}
-    finally{if(this.picker===controller)this.picker=null;this.q('colorEyeDropper').disabled=false;}
+    catch(e){if(this.picker===controller&&e.name!=='AbortError')this.error(t.pickUnavailable);}
+    finally{if(this.picker===controller){this.picker=null;this.q('colorEyeDropper').disabled=false;}}
   }
 }
 globalThis.LimitLiveColorEditor=ColorEditor;

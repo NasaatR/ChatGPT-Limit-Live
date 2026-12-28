@@ -2,6 +2,25 @@
 (function(root){
 'use strict';
 const valid=(n)=>typeof n==='number'&&Number.isFinite(n);
+// Field-local commit, revert and range reset opt in to handling their own input.
+// Everywhere else inspect the composed path before Shadow DOM retargeting.
+function shortcutCode(event,{field=false,move=false}={}){
+  if(event.defaultPrevented||event.repeat||event.isComposing||event.keyCode===229||
+     event.ctrlKey||event.metaKey||event.altKey||event.shiftKey&&!move)return '';
+  let code=event.code;
+  if(!code||code==='Unidentified'){
+    const key=String(event.key||''),lower=key.toLowerCase();
+    code=/^[1-5]$/.test(key)?'Digit'+key:
+      ({c:'KeyC','с':'KeyC',r:'KeyR','к':'KeyR',s:'KeyS','ы':'KeyS',o:'KeyO','щ':'KeyO',' ':'Space'})[lower]||key;
+  }
+  if(event.shiftKey&&!code.startsWith('Arrow'))return '';
+  if(!field&&(event.composedPath?.()||[event.target]).some(node=>
+    node?.isContentEditable||/^(input|textarea|select)$/i.test(node?.tagName)||
+    node?.matches?.('[role="textbox"],[role="searchbox"],[role="combobox"]')))return '';
+  const doc=event.target?.ownerDocument||globalThis.document;
+  if(doc?.querySelector?.('dialog[open],[aria-modal="true"]:not(dialog):not([hidden]):not([aria-hidden="true"])'))return '';
+  return code==='NumpadEnter'?'Enter':code;
+}
 const WEEK=604800, FIVE_HOURS=18000, DAY_MS=86400000;
 const record=o=>o&&typeof o==='object'&&!Array.isArray(o);
 const plain=(s,max=80)=>typeof s==='string'?s.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,' ').trim().slice(0,max):'';
@@ -781,5 +800,5 @@ class Monitor {
     } finally {if(this.controller===controller)this.controller=null;}
   }
 }
-const api={nextReset,redemption,POOL,ASTRA,INSTANT,MODELS,EFFORTS,tierForecast,tierRate,effortLevel,selectedContext,publicSnapshot,profileKind,fullCredit,fullDeadlines,observe,burnRate,advisor,modelInfo,expiryTone,DEFAULTS,NUMERIC_SPECS,numericLimits,effectiveDefault,normalize,settings,identity,Monitor,place,anchor,snapshot,badge,color,gray,contrast,resetAppearance,tooltipPlace,COLOR_KEYS,palette,resetCredits,resetWire,exportSettings,exportAppearance,importSettings,importAppearance,importSnapshot,pacing,pillGeometry,selectWindows,selectBadgeWindow,limitTone};root.LimitLiveCore=api;if(typeof module!=='undefined')module.exports=api;
+const api={shortcutCode,nextReset,redemption,POOL,ASTRA,INSTANT,MODELS,EFFORTS,tierForecast,tierRate,effortLevel,selectedContext,publicSnapshot,profileKind,fullCredit,fullDeadlines,observe,burnRate,advisor,modelInfo,expiryTone,DEFAULTS,NUMERIC_SPECS,numericLimits,effectiveDefault,normalize,settings,identity,Monitor,place,anchor,snapshot,badge,color,gray,contrast,resetAppearance,tooltipPlace,COLOR_KEYS,palette,resetCredits,resetWire,exportSettings,exportAppearance,importSettings,importAppearance,importSnapshot,pacing,pillGeometry,selectWindows,selectBadgeWindow,limitTone};root.LimitLiveCore=api;if(typeof module!=='undefined')module.exports=api;
 })(globalThis);

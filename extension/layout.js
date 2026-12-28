@@ -39,9 +39,10 @@ class FloatingLayout {
       on(handle,'pointerup',e=>finish(e));on(handle,'pointercancel',e=>finish(e,true));on(handle,'lostpointercapture',e=>finish(e));
       on(handle,'click',event=>{if(Date.now()<this.clickUntil){this.clickUntil=0;event.preventDefault();event.stopImmediatePropagation?.();}},true);
       on(handle,'keydown',event=>{
-        if(this.interactive(event,handle))return;
-        if(event.key==='Home'){event.preventDefault();this.write({point:null},true);this.update();return;}
-        const dir={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];if(!dir)return;
+        if(this.drag||this.interactive(event,handle))return;
+        const code=C.shortcutCode(event,{move:true});
+        if(code==='Home'){event.preventDefault();this.write({point:null},true);this.update();return;}
+        const dir={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[code];if(!dir)return;
         event.preventDefault();const rect=host.getBoundingClientRect(),step=event.shiftKey?40:10;this.move(rect.left+dir[0]*step,rect.top+dir[1]*step,true);
       });
     }

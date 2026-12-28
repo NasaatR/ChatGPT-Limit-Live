@@ -18,6 +18,28 @@ function session(){
   for(const w of usage.windows)Object.assign(w,{tierRates:{high:6,max:12,ultra:24},tierContext:{model:C.ASTRA,speed:'fast'}});
   return {status:'current',updatedAt:now,usage};
 }
+test('hovered icons only scale and reduced motion disables hover transforms and animation',()=>{
+  const u=ui();
+  assert.match(u.svg('gear'),/data-gear-icon="true"/);
+  assert.doesNotMatch(u.svg('copy'),/data-gear-icon/);
+  assert.match(u.styles,/button:hover[^{}]+>svg[^{}]*\{transform:scale\(1\.09\)\}/);
+  assert.doesNotMatch(u.styles,/:hover[^{}]*\{[^}]*\b(?:rotate|skew|translate)\b/i);
+  assert.match(u.styles,/@media\(prefers-reduced-motion:reduce\)[^@]+button>svg[^@]+transform:none!important/);
+  const coloredEdges=u.styles.match(/(?:border(?:-\w+)*|outline):[^;{}]*var\(--(?:accent-|ring-color|identity)|\[aria-invalid=true\]\{[^}]*--accent-/g);
+  assert.equal(coloredEdges,null);
+});
+test('profile deadlines take accent priority, stale readings never raise low-allowance alerts',()=>{
+  const u=ui(),state=session(),row={connected:true,state,kind:'work'};
+  const cards=()=>u.profilesHTML([row],{},false,now);
+  assert.match(cards(),/profile-card" data-accent="critical"/);
+  assert.match(cards(),/profile-window" data-tone="warning"/);
+  state.usage.resets=null;
+  assert.match(cards(),/profile-card" data-accent="warning"/);
+  state.updatedAt-=600000;
+  assert.match(cards(),/profile-card" data-accent="normal"/);
+  assert.doesNotMatch(u.meters(state.usage,{},state),/alert-mark|data-adaptive="true"/);
+  assert.doesNotMatch(u.tooltipHTML(state),/alert-mark/);
+});
 test('all five visible dot counts and named effort labels in popup, HUD, accessible orbs and copy',()=>{
   for(const lang of ['ru','en'])for(const [i,level] of C.EFFORTS.entries()){
     const s=session(),u=ui(lang),name=level[0].toUpperCase()+level.slice(1);

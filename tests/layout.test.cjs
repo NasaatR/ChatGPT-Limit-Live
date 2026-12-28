@@ -3,6 +3,19 @@ function fixture(raf=false){const style={},events={},handleEvents={},frames=new 
 test('drag beyond the screen clamps on release and persists only once',()=>{const r=fixture();r.fire('pointerdown',{});r.fire('pointermove',{clientX:-5000,clientY:5000});assert.equal(r.style.left,'12px');assert.equal(r.style.top,'348px');assert.equal(r.writes(),0);r.fire('pointerup',{});assert.equal(r.writes(),1);assert.deepEqual(r.read().point,{x:0,y:1})});
 test('resize repositions an existing dragged widget within the smaller window',()=>{const r=fixture();r.fire('pointerdown',{});r.fire('pointermove',{clientX:900,clientY:900});r.fire('pointerup',{});r.win.innerWidth=340;r.win.innerHeight=300;r.events.resize();assert.equal(r.style.left,'28px');assert.equal(r.style.top,'48px')});
 test('keyboard movement and Home docking are available',()=>{const r=fixture();r.fire('keydown',{key:'ArrowLeft',shiftKey:false});assert.equal(r.style.left,'478px');assert.equal(r.writes(),1);r.fire('keydown',{key:'Home'});assert.equal(r.read().point,null);assert.equal(r.style.left,'488px')});
+test('physical widget keys ignore composition, repeats, editing, modifiers and open dialogs',()=>{
+  const r=fixture();
+  for(const extra of [{isComposing:true},{keyCode:229},{repeat:true},{ctrlKey:true},{metaKey:true},{altKey:true},
+    {defaultPrevented:true},{target:{isContentEditable:true}},{target:{ownerDocument:{querySelector:()=>({})}}}]){
+    r.fire('keydown',{code:'ArrowLeft',key:'ArrowLeft',...extra});
+  }
+  assert.equal(r.writes(),0);
+  r.fire('keydown',{code:'ArrowLeft',key:'ф',shiftKey:true});
+  assert.equal(r.style.left,'448px');
+  r.fire('keydown',{code:'Home',key:'д'});
+  assert.equal(r.read().point,null);
+  assert.equal(r.writes(),2);
+});
 test('pointer cancellation restores the saved position',()=>{const r=fixture();r.fire('pointerdown',{});r.fire('pointermove',{clientX:200,clientY:200});r.fire('pointercancel',{});assert.equal(r.read().point,null);assert.equal(r.style.left,'488px');assert.equal(r.writes(),0)});
 
 test('dragging does not intercept an interactive descendant',()=>{const r=fixture();r.fire('pointerdown',{target:{matches:()=>true}});r.fire('pointermove',{clientX:-5000,clientY:4000});r.fire('pointerup',{});assert.equal(r.style.left,'488px');assert.equal(r.writes(),0)});

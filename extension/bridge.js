@@ -11,14 +11,18 @@
     try {
       url=new URL(typeof input==='string'||input instanceof URL?input:input.url,location.href);
       if(url.origin===location.origin&&url.pathname.startsWith('/backend-api/')){
-        const headers=new Headers(init?.headers||(input instanceof Request?input.headers:undefined));
-        context=headers.get('chatgpt-account-id');
-        if(context&&/^[\w-]{1,128}$/.test(context)&&context!==account){account=context;emit('context',account);}
         const method=String(init?.method||(input instanceof Request?input.method:'GET')).toUpperCase();
         // Completion is only a wake-up hint. Never infer a debit or read
         // a request body to distinguish plain Chat from Work.
         activity=method==='POST'&&/\/(?:conversation|work|codex|excel)(?:\/|$)/.test(url.pathname);
         reset=method==='POST'&&url.pathname==='/backend-api/wham/rate-limit-reset-credits/consume';
+        const headers=init?.headers??(input instanceof Request?input.headers:null);
+        // A generator is consumed by new Headers(). Leave it untouched for fetch.
+        if(headers instanceof Headers)context=headers.get('chatgpt-account-id');
+        else if(headers&&(!headers[Symbol.iterator]||Array.isArray(headers)&&headers.every(Array.isArray))){
+          context=new Headers(headers).get('chatgpt-account-id');
+        }
+        if(context&&/^[\w-]{1,128}$/.test(context)&&context!==account){account=context;emit('context',account);}
       }
       session=url.origin===location.origin&&url.pathname==='/api/auth/session';
     } catch {}

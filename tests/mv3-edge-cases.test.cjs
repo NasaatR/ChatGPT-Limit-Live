@@ -10,7 +10,7 @@ function makeWorker({saved={},missingTabIds=new Set(),hasExistingAlarm=true,loca
   const event=name=>({addListener:fn=>events[name]=fn});
   class FakeDate extends Date{constructor(...a){super(...(a.length?a:[now]))}static now(){return now}}
   const ctx=vm.createContext({
-    console,Date:FakeDate,URL,Promise,structuredClone,importScripts:()=>{},
+    console,Date:FakeDate,URL,Promise,structuredClone,setTimeout,clearTimeout,importScripts:()=>{},
     chrome:{
       runtime:{id:'ext',getURL:p=>'chrome-extension://ext/'+p,onMessage:{addListener:f=>message=f},onInstalled:event('installed'),onStartup:event('startup')},
       i18n:{getUILanguage:()=>uiLang},
@@ -46,7 +46,7 @@ function makeWorker({saved={},missingTabIds=new Set(),hasExistingAlarm=true,loca
     if(!async)resolve(null);
   });
   const settle=async()=>{for(let i=0;i<10;i++)await new Promise(r=>setImmediate(r));};
-  return {session,badges,titles,events,alarmsCreated,send,settle,advance:ms=>{now+=ms;},now:()=>now,sessionWrites:()=>sessionWrites};
+  return {session,local,chrome:ctx.chrome,badges,titles,events,alarmsCreated,send,settle,advance:ms=>{now+=ms;},now:()=>now,sessionWrites:()=>sessionWrites};
 }
 
 test('MV3 worker evicts ghost loading tab after navigating away from chatgpt.com and falls back to live tab',async()=>{
@@ -278,6 +278,59 @@ test('incognito reports never enter regular storage and cannot retrieve normal p
   assert.equal(data.state,null);assert.equal(data.remember,false);
   assert.equal(data.profiles.length,0);
   assert.equal((await overview(w)).profiles.length,1);
+});
+test('a settings wake loads the saved profile slot, failed slot writes roll back, and bridge loss removes dead actions',async()=>{
+  const w=makeWorker(),calls=[];
+  w.local.limitLiveProfileSlot='personal';
+  w.chrome.runtime.sendNativeMessage=(_,msg,cb)=>{
+    calls.push(msg);cb({ok:true,profiles:[],defaultSlot:'work',targets:['work']});
+  };
+  w.events.storageChanged({limitLiveSettings:{newValue:{language:'ru'}}},'local');
+  await report(w,1,digest(1),snap(61,w.now()));
+  assert.equal(calls[0].profile.slot,'personal');
+  assert.equal(calls[0].autoSlot,false);
+  w.chrome.storage.local.set=async()=>{throw Error('offline');};
+  const failed=await w.send({type:'limit-live-set-slot',slot:'work'},null);
+  assert.equal(failed.ok,false);
+  assert.equal((await overview(w)).bridge.slot,'personal');
+  w.chrome.runtime.sendNativeMessage=(_,msg,cb)=>cb(null);
+  const disconnected=await overview(w);
+  assert.equal(disconnected.bridge.ready,false);
+  assert.equal(disconnected.bridge.targets.length,0);
+  assert.equal(disconnected.profiles[0].kind,'personal');
+});
+test('a cold auto push passes mapping intent and a signed-out comparison cannot be restored by a stale peer',async()=>{
+  const w=makeWorker();
+  const row={key:digest(1),state:snap(61,w.now()),slot:'work'};
+  const calls=[];
+  const connect=worker=>worker.chrome.runtime.sendNativeMessage=(_,msg,cb)=>{
+    calls.push(msg);cb({ok:true,profiles:[row],defaultSlot:'personal',targets:['work']});
+  };
+  connect(w);
+  await report(w,1,row.key,row.state);
+  assert.equal(calls[0].autoSlot,true);
+  assert.equal((await overview(w)).profiles[0].kind,'personal');
+  await report(w,1,null,{status:'signedOut'});
+  w.events.removed(1);await w.settle();
+  const resumed=makeWorker({saved:w.session});
+  connect(resumed);
+  assert.equal((await overview(resumed)).profiles.length,0);
+  resumed.advance(1000);
+  row.state=snap(55,resumed.now());
+  assert.equal((await overview(resumed)).profiles[0].state.usage.windows[0].remaining,55);
+});
+test('private reports are never cached as painted regular tabs and private opens never reach the bridge',async()=>{
+  const w=makeWorker();
+  let paints=0,calls=0;
+  w.chrome.action.setBadgeText=async()=>{paints++;};
+  w.chrome.runtime.sendNativeMessage=(_,msg,cb)=>{calls++;cb({ok:true});};
+  await report(w,7,digest(7),snap(11,w.now()),true);
+  w.events.removed(7);await w.settle();
+  await report(w,7,digest(7),snap(11,w.now()),true);
+  assert.equal(paints,2);
+  await w.send({type:'limit-live-open-profile',target:'work',incognito:true},null);
+  assert.equal(calls,0);
+  assert.equal(w.sessionWrites(),0);
 });
 test('six-profile cap evicts the oldest reading, labels same-plan slots and expires signed-out comparisons',async()=>{
   const w=makeWorker();

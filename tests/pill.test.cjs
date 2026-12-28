@@ -7,3 +7,11 @@ function ring(){let resize,reads=0,disconnected=false;const writes=[];const node
 test('pill renders remaining percentage around its measured capsule and reuses geometry',()=>{const r=ring();r.instance.update({progress:80,stale:false},r.cfg);assert.equal(r.svg.attrs.viewBox,'0 0 160 38');assert.equal(r.progress.attrs['stroke-dashoffset'],'20');assert.equal(r.track.attrs.visibility,'visible');assert.equal(r.reads(),1);const writes=r.writes.length;r.instance.update({progress:80,stale:false},r.cfg);assert.equal(r.writes.length,writes);assert.equal(r.reads(),1);r.instance.update({progress:35,stale:true},r.cfg);assert.equal(r.progress.attrs['stroke-dashoffset'],'65');assert.equal(r.shell.dataset.stale,'yes');assert.equal(r.writes.filter(w=>w[1]==='d').length,2)});
 test('localized pill resizing updates its outline without another layout measurement',()=>{const r=ring();r.instance.update({progress:80,stale:false},r.cfg);r.resize(224,40);assert.equal(r.svg.attrs.viewBox,'0 0 224 40');assert.equal(r.reads(),1);r.instance.update({progress:0,stale:false},{...r.cfg,track:false});assert.equal(r.track.attrs.visibility,'hidden');assert.equal(r.progress.attrs.visibility,'hidden');r.instance.update({progress:100,stale:false},r.cfg);assert.equal(r.progress.attrs['stroke-linecap'],'butt');assert.equal(r.progress.attrs['stroke-dashoffset'],'0')});
 test('inactive pills skip geometry work and shut down the resize observer',()=>{const r=ring();r.instance.update({progress:80,stale:false},{...r.cfg,collapsed:false});assert.equal(r.reads(),0);r.instance.update({progress:80,stale:false},{...r.cfg,hidden:true});assert.equal(r.reads(),0);r.instance.destroy();r.resize(200,40);assert.equal(r.writes.length,0);assert.equal(r.disconnected(),true)});
+test('a reactivated pill measures its new layout before the next observer delivery, ignoring hover scale',()=>{
+ const r=ring(),model={progress:65,stale:false};
+ r.instance.update(model,r.cfg);
+ r.instance.update(model,{...r.cfg,collapsed:false});
+ Object.assign(r.shell,{offsetWidth:208,offsetHeight:40});
+ r.instance.update(model,r.cfg);
+ assert.equal(r.svg.attrs.viewBox,'0 0 208 40');
+});

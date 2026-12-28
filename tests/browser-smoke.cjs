@@ -85,7 +85,7 @@ async function grayscale(page,label,expected={}){
     const marks=[
       '.fill','.tip-bar-fill','.pace-line','.tip-pace','.alert-mark','.deadline',
       '.quota-value strong','.quota-chip','.tip-chip',
-      '.status','.tip-status','.copy-button[data-copied=yes]',
+      '.status','.tip-status','button[data-copied=yes] svg',
       '.profile-dot','.profile-window b','.plan[data-profile]',
       '.speed-chip[data-speed=fast]','.effort-chip[data-effort=ultra]',
       '.tier-estimate b','.redeem-time','.orb-tag','.preview-orb','.orb','.pill-shell',
@@ -110,7 +110,7 @@ async function grayscale(page,label,expected={}){
     }));
     // Include offscreen rows and pseudo-elements in the stripe check. Pixel
     // scanning below also catches visible rails drawn via gradients or shadows.
-    const rows='.quota,.profile,.profile-window,.tip-window,.reset-credit,.tip-credit,.check-row,.slider-row,.color-row,.settings-group';
+    const rows='.quota,.profile,.profile-card,.profile-window,.tip-window,.reset-credit,.tip-credit,.check-row,.slider-row,.color-row,.settings-group';
     for(const row of root.querySelectorAll(rows)){
       for(const pseudo of [null,'::before','::after']){
         const style=getComputedStyle(row,pseudo);
@@ -242,7 +242,11 @@ async function controls(browser){
   await page.keyboard.press('Digit5');
   await page.click('#toggleJsonBox');
   await event('1','Digit1');
-  assert.ok(await page.locator('textarea').isVisible(),'ignore shortcuts in JSON');
+  assert.ok(await page.locator('#settingsJsonBox').isVisible(),'ignore shortcuts in JSON');
+  await page.locator('#applyJsonBtn').focus();
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#jsonPanel').isVisible(),false);
+  assert.equal(await page.locator('#toggleJsonBox:focus').count(),1);
   await page.close();
   console.log('Physical keys, exact inputs, RGB and numeric resets passed');
 }
@@ -381,6 +385,8 @@ async function comparison(browser){
     assert.match(await page.locator('#poolInfo').innerText(),/GPT-6.3 Astra[\s\S]*1\.5x/);
     const colors=hues[theme];
     await bounds(page,label);
+    assert.ok(await page.locator('.profile-checked').evaluateAll(nodes=>
+      nodes.length===2&&nodes.every(el=>el.scrollWidth===el.clientWidth)),label+' shows the entire timestamp');
     await grayscale(page,label,width===400?{
       '.profile:first-child .profile-dot':colors.work,
       '.profile:nth-child(2) .profile-dot':colors.personal,
@@ -479,13 +485,85 @@ async function lowHeight(browser){
   console.log('Compact 320x256 viewport, text spacing and focus passed in EN and RU');
 }
 
-module.exports={fixture,popup,installComparison,bounds,grayscale,errors};
+async function feedback(browser){
+  for(const [width,language,theme] of [[320,'ru','dark'],[400,'en','light']]){
+    const page=await popup(browser,width,{language,theme});
+    await installComparison(page);
+    await page.evaluate(()=>{
+      clearInterval(refreshTimer);
+      profiles.find(row=>row.kind==='work').openTarget='work';
+      render();
+    });
+    const times=await page.locator('.profile-checked').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().top));
+    assert.ok(Math.abs(times[0]-times[1])<=1,'profile timestamps align even if Open wraps');
+    await page.locator('.profile-open').focus();
+    await page.evaluate(()=>{profiles[0].state.updatedAt-=60000;render();});
+    assert.equal(await page.locator('.profile-open:focus').count(),1);
+    for(const id of ['copyStatus','copyAppearance','copySettings']){
+      if(id==='copyAppearance'){await page.click('#settings');await page.keyboard.press('Digit5');}
+      const button=page.locator('#'+id);
+      await button.scrollIntoViewIfNeeded();
+      const rects=()=>page.locator('#overviewFooter button,#copyAppearance,#copySettings,#pasteClipboard,#toggleJsonBox')
+        .evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
+      const before=await rects();
+      await button.click();
+      await page.waitForSelector('#'+id+'[data-copied=yes] path[pathLength="1"]');
+      assert.deepEqual(await rects(),before,id+' confirmation must not move any controls');
+      await grayscale(page,id,{['#'+id+' svg']:hues[theme].healthy});
+    }
+    await page.click('#overviewTab');
+    await page.evaluate(()=>{navigator.clipboard.writeText=async()=>{throw Error('denied');};});
+    await page.click('#copyStatus');
+    const modal=page.locator('#manualCopy[open]');
+    await modal.waitFor();
+    assert.ok(await page.locator('#manualCopyText').evaluate(e=>
+      document.activeElement===e&&e.value.length>0&&e.selectionStart===0&&e.selectionEnd===e.value.length));
+    await page.locator('#manualCopyDone').focus();
+    await page.keyboard.press('KeyS');
+    assert.equal(await page.locator('#overview').isVisible(),true,'shortcuts must respect the dialog');
+    for(const [width,height] of [[320,256],[800,600]]){
+      await page.setViewportSize({width,height});
+      await page.waitForFunction(()=>document.body.clientWidth===Math.min(innerWidth,400)&&document.body.clientHeight===Math.min(innerHeight,596));
+      const b=await modal.boundingBox();
+      assert.ok(b.x>=0&&b.y>=0&&b.x+b.width<=Math.min(width,400)&&b.y+b.height<=Math.min(height,596));
+    }
+    await page.keyboard.press('Escape');
+    await modal.waitFor({state:'hidden'});
+    assert.equal(await page.locator('#copyStatus:focus').count(),1);
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    for(const id of ['copyStatus','settings','refreshNow']){
+      const icon=page.locator('#'+id+' > svg');
+      await icon.hover();
+      const [a,b,c,d,x,y]=await icon.evaluate(async el=>{
+        getComputedStyle(el).transform;
+        await Promise.all(el.getAnimations().map(anim=>anim.finished));
+        const m=new DOMMatrix(getComputedStyle(el).transform);
+        return [m.a,m.b,m.c,m.d,m.e,m.f];
+      });
+      assert.ok(a>=1.06&&a<=1.12&&a===d,id+' scales on hover');
+      assert.deepEqual([b,c,x,y],[0,0,0,0],id+' must not rotate, skew or shift');
+    }
+    await page.click('#settings');
+    await page.keyboard.press('Digit2');
+    await page.click('#color_ring');
+    for(const id of ['warningAt','colorGNumber']){
+      const field=page.locator('#'+id);
+      await field.fill('999');
+      assert.equal(await field.evaluate(e=>e.dispatchEvent(new WheelEvent('wheel',{deltaY:10,cancelable:true}))),false);
+      assert.equal(await field.evaluate(e=>document.activeElement===e&&e.value==='999'),true);
+      await field.press('Escape');
+    }
+    await page.close();
+  }
+}
+module.exports={fixture,popup,installComparison,bounds,grayscale,feedback,errors};
 if(require.main===module)(async()=>{
   const browser=await launch();
   try{
     await lowHeight(browser);
     await layouts(browser);
     await comparison(browser);
+    await feedback(browser);
     await controls(browser);
     await widget(browser);
     await widget(browser,true);

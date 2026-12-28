@@ -4,6 +4,7 @@ const C=globalThis.LimitLiveCore;
 const UI=globalThis.LimitLiveUI;
 const t=UI.t;
 let cfg=C.settings(),stopped=false,pollTimer,eventTimer,tickTimer,generationTimer,observer,wasGenerating=false,storageError=false,lastAttempt=0;
+let suspended=false,settingsChanged=false;
 let root,host,layout,hoverDetails,pillRing,pillMiniRing,refs={};
 const styleCache={},attrCache=new WeakMap();
 function css(key,value){if(styleCache[key]===value)return;styleCache[key]=value;host.style.setProperty(key,value);}
@@ -105,7 +106,7 @@ function publicState(){
   return cachedPublicState;
 }
 function publish(force=false){
-  if(stopped||!alive())return;
+  if(stopped||suspended||!alive())return;
   const state=publicState(),foreground=!document.hidden&&(document.hasFocus?.()??true),badge=C.badge(state,Date.now(),cfg).text;
   if(!force&&lastPublished?.state===state&&lastPublished.foreground===foreground&&lastPublished.badge===badge)return;
   const publication={state,foreground,badge};lastPublished=publication;
@@ -115,15 +116,20 @@ function publish(force=false){
 }
 const alive=()=>{try{return !!chrome.runtime.id}catch{return false}};
 function stop(){
+  if(stopped)return;
   stopped=true;clearTimeout(pollTimer);clearTimeout(eventTimer);clearInterval(tickTimer);clearTimeout(generationTimer);
   eventTimer=null;generationTimer=null;observer?.disconnect();layout?.destroy();hoverDetails?.destroy();pillRing?.destroy();pillMiniRing?.destroy();monitor.invalidate();
   window.removeEventListener?.('message',onMessage);document.removeEventListener?.('visibilitychange',onVisibility);
   document.removeEventListener?.('input',onNativeInput,true);
   window.removeEventListener?.('focus',onFocus);window.removeEventListener?.('online',onOnline);window.removeEventListener?.('offline',onOffline);
   window.removeEventListener?.('pageshow',onPageShow);window.removeEventListener?.('pagehide',onPageHide);
-  chrome.runtime.onMessage?.removeListener?.(onRuntimeMessage);chrome.storage.onChanged?.removeListener?.(onStorageChanged);
+  if(alive()){
+    chrome.runtime.onMessage?.removeListener?.(onRuntimeMessage);chrome.storage.onChanged?.removeListener?.(onStorageChanged);
+  }
+  document.removeEventListener?.('DOMContentLoaded',start);
   colorScheme?.removeEventListener?.('change',onSchemeChange);
-  if(refs.orb)refs.orb.title=t.update;
+  for(const pill of [refs.pill,refs.pillMini])if(pill)pill.onclick=pill.onkeydown=null;
+  host?.remove?.();
 }
 async function get(key){try{return(await chrome.storage.local.get(key))[key]}catch{return undefined}}
 async function save(){try{await chrome.storage.local.set({limitLiveSettings:cfg});storageError=false;}catch{storageError=true;if(cfg.hidden)cfg.hidden=false;}render();publish();}
@@ -217,13 +223,13 @@ async function usage(auth,signal){
 }
 const monitor=new C.Monitor({session:signal=>json('/api/auth/session',{},signal),usage,changed:state=>{if(state.status==='current')readControls(state.profileKey);render();publish()}});
 function request(delay=1000){
-  if(stopped)return;
+  if(stopped||suspended)return;
   // Coalesce page activity; a busy page cannot produce an unbounded request loop.
   if(eventTimer)return;
   eventTimer=setTimeout(()=>{eventTimer=null;refresh()},Math.max(delay,5000-(Date.now()-lastAttempt)));
 }
 async function refresh(){
-  if(stopped)return;if(!alive()){stop();return;}
+  if(stopped||suspended)return;if(!alive()){stop();return;}
   clearTimeout(pollTimer);
   if(!navigator.onLine){monitor.emit({status:'offline'});schedule();return;}
   const revision=nativeResetRevision;
@@ -231,7 +237,7 @@ async function refresh(){
   // A hint arriving during a slow in-flight GET must not be lost.
   if(!stopped&&revision!==nativeResetRevision&&nativeResetRevision!==checkedResetRevision)request(0);
 }
-function schedule(){clearTimeout(pollTimer);if(!stopped)pollTimer=setTimeout(refresh,Math.max((document.hidden?Math.max(120,cfg.interval):cfg.interval)*1000,monitor.state.retryAt-Date.now()));}
+function schedule(){clearTimeout(pollTimer);if(!stopped&&!suspended)pollTimer=setTimeout(refresh,Math.max((document.hidden?Math.max(120,cfg.interval):cfg.interval)*1000,monitor.state.retryAt-Date.now()));}
 function setText(node,value){
   if(node.textContent===value)return;
   const previous=node.textContent;
@@ -252,8 +258,9 @@ function paintOrb(orbEl,percentEl,tagEl,svgEl,trackEl,progressEl,model,diameter,
   if(tagEl){tagEl.hidden=!showTag||!model.tag;if(!tagEl.hidden)setText(tagEl,model.tag);}
 }
 function render(){
-  if(!root)return;
+  if(!root||stopped||suspended)return;
   UI.setLanguage(cfg.language);if(host.lang!==UI.language)host.lang=UI.language;
+  if(host.dataset.collapsed!==(cfg.collapsed?'yes':'no')||!cfg.tooltip)hoverDetails?.hide();
   setData(host,'theme',cfg.theme);setData(host,'collapsed',cfg.collapsed?'yes':'no');setData(host,'hidden',cfg.hidden?'yes':'no');setData(host,'layout',cfg.widgetLayout);
   css('--diameter',cfg.diameter+'px');
   if(cfg.hidden){lastLayoutKey='';hoverDetails?.hide();return;}
@@ -278,6 +285,7 @@ function render(){
   }
   css('--orb-text',colors.percent);css('--orb-bg',colors.background+Math.round(cfg.backgroundOpacity*2.55).toString(16).padStart(2,'0'));
   css('--orb-ring',primary?UI.ringToneColor(primary.remaining,cfg,colors):colors.ring);
+  css('--tip-ring',colors.ring);
   css('--mini-ring',mini&&secondary?UI.ringToneColor(secondary.remaining,cfg,colors):colors.ring);
   css('--orb-warning',colors.warning);css('--orb-critical',colors.critical);
   css('--orb-track',colors.track);css('--pill-bg',colors.pill);css('--pill-text',colors.pillText);css('--tip-bg',colors.tooltip);css('--tip-text',colors.tooltipText);css('--tip-border',colors.tooltipBorder);
@@ -331,9 +339,12 @@ function mount(){
         target.focus?.({preventScroll:true});
       };
       pill.onclick=expand;
-      pill.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();expand()}});
+      pill.onkeydown=e=>{if(['Enter','Space'].includes(C.shortcutCode(e))){e.preventDefault();expand()}};
     }
-    layout=new globalThis.LimitLiveLayout(host,[refs.orb,refs.orbMini,refs.pillShell,refs.pillMiniShell],()=>cfg,(patch,persist)=>{cfg=C.settings({...cfg,...patch});if(persist)save()});
+    layout=new globalThis.LimitLiveLayout(host,[refs.orb,refs.orbMini,refs.pillShell,refs.pillMiniShell],()=>cfg,(patch,persist)=>{
+      cfg=C.settings({...cfg,...patch});
+      if(persist){save();hoverDetails?.schedulePosition?.();}
+    });
     hoverDetails=new globalThis.LimitLiveTooltip(host,[refs.orbCluster,refs.pillCluster],refs.orbTooltip,()=>({...publicState(),error:storageError?t.notSaved:''}),()=>cfg,[refs.orbCluster]);
   }
   lastLayoutKey='';document.documentElement.appendChild(host);render();
@@ -356,8 +367,30 @@ function onNativeInput(event){
 const onFocus=()=>{if(stopped)return;request(0);publish(true)};
 const onOnline=()=>{if(!stopped)request(0)};
 const onOffline=()=>{if(stopped)return;monitor.emit({status:'offline'});schedule()};
-const onPageShow=()=>{if(!stopped)request(0)};
-const onPageHide=e=>{clearTimeout(pollTimer);clearTimeout(eventTimer);clearTimeout(generationTimer);eventTimer=null;generationTimer=null;if(e?.persisted===false)stop();};
+function startTicks(){
+  if(!suspended&&tickTimer==null)tickTimer=setInterval(()=>{
+    if(!alive()){stop();return;}
+    if(!document.hidden)render();
+    publish();
+  },15000);
+}
+const onPageShow=()=>{
+  if(stopped)return;
+  if(suspended){
+    suspended=false;
+    if(root){startTicks();render();publish(true);}
+  }
+  request(0);
+};
+const onPageHide=e=>{
+  if(!e?.persisted){stop();return;}
+  suspended=true;
+  clearTimeout(pollTimer);clearTimeout(eventTimer);clearTimeout(generationTimer);clearInterval(tickTimer);
+  eventTimer=generationTimer=tickTimer=null;
+  hoverDetails?.hide();
+  // No late request may publish, write the cache or rearm a poll in the BFCache.
+  monitor.invalidate(monitor.hint);
+};
 const onSchemeChange=()=>{if(!stopped)render()};
 const onRuntimeMessage=(message,_sender,respond)=>{
   if(stopped||(_sender&&_sender.id&&_sender.id!==chrome.runtime.id))return;
@@ -365,7 +398,11 @@ const onRuntimeMessage=(message,_sender,respond)=>{
   if(message?.type==='limit-live-settings'){setMode('panel');respond({ok:true})}
   if(message?.type==='limit-live-refresh'){nativeResetRevision++;request(0);respond({ok:true,retryAt:monitor.state.retryAt})}
 };
-const onStorageChanged=(changes,area)=>{if(!stopped&&area==='local'&&changes.limitLiveSettings){cfg=C.settings(changes.limitLiveSettings.newValue);render();publish();schedule()}};
+const onStorageChanged=(changes,area)=>{
+  if(stopped||area!=='local'||!changes.limitLiveSettings)return;
+  settingsChanged=true;cfg=C.settings(changes.limitLiveSettings.newValue);
+  if(root){render();publish();schedule();}
+};
 window.addEventListener('message',onMessage);
 document.addEventListener('visibilitychange',onVisibility);
 document.addEventListener('input',onNativeInput,true);
@@ -376,10 +413,17 @@ chrome.storage.onChanged.addListener(onStorageChanged);
 const colorScheme=globalThis.matchMedia?.('(prefers-color-scheme: dark)');
 colorScheme?.addEventListener?.('change',onSchemeChange);
 (async()=>{
-  cfg=C.settings(await get('limitLiveSettings'));
+  const saved=await get('limitLiveSettings');
+  if(!settingsChanged)cfg=C.settings(saved);
   if(stopped)return;
+  if(!document.documentElement)document.addEventListener('DOMContentLoaded',start,{once:true});
+  else start();
+})();
+function start(){
+  if(stopped||!alive()){stop();return;}
   UI.setLanguage(cfg.language);mount();
   observer=new MutationObserver(()=>{
+    if(stopped||suspended)return;
     if(!host?.isConnected)mount();
     if(generationTimer)return;
     generationTimer=setTimeout(()=>{generationTimer=null;if(stopped)return;
@@ -391,7 +435,7 @@ colorScheme?.addEventListener?.('change',onSchemeChange);
     attributeFilter:['data-testid','data-model','data-model-slug','data-effort','data-effort-level','data-effort-dots',
       'data-reasoning-effort','data-speed','data-speed-multiplier','aria-valuenow','aria-valuemin','aria-valuemax','aria-valuetext','aria-label',
       'aria-checked','aria-pressed','aria-selected','aria-hidden','hidden','title']});
-  tickTimer=setInterval(()=>{if(!alive()){stop();return}if(!document.hidden)render();publish()},15000);
+  startTicks();
   window.postMessage({source:'limit-live-query-v1'},location.origin);refresh();
-})();
+}
 })();

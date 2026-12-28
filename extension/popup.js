@@ -2,8 +2,9 @@
 const C=globalThis.LimitLiveCore,UI=globalThis.LimitLiveUI,t=UI.t;
 let cfg=C.settings(),savedCfg=cfg,state=null,selectedTabId=null,saving=0,revision=0,saveTimer=null,saveState='idle',colorEditor,writes=Promise.resolve();
 let view='overview',prefSection='geometryGroup',mountedLanguage='',errorMessage='',errorCode='',backupState='',undoSettings=null,importBusy=false,pendingScroll=null,lastControlsCfg=null,lastControlsLang='';
-let defaultPreset=null,jsonBoxOpen=false,jsonDraft='',refreshBusy=false,lastManualRefreshAt=0,statusCopied=false,copyFeedbackTimer=null;
-let previewDraft=null,failedCfg=null,copyBusy=false;
+let defaultPreset=null,jsonBoxOpen=false,jsonDraft='',jsonEdited=false,refreshBusy=false,lastManualRefreshAt=0,copiedAction='',copyFeedbackTimer=null;
+let previewDraft=null,failedCfg=null,copyBusy='';
+let settingsChanged=false,presetChanged=false;
 let profiles=[],remember=true,comparisonBusy=false,clockTimer=null,overviewRevision=0,privateTab=false;
 let bridge={ready:false,targets:[],slot:'auto',defaultSlot:null,activeKind:null},openBusy=false,openBusyTarget=null;
 const resetGuards=new Set();
@@ -88,6 +89,9 @@ function syncJsonSummary(){
   summaryEl.hidden=!text;if(text)summaryEl.textContent=text;
   if(box)box.setAttribute?.('aria-invalid',String(jsonBoxOpen&&!!jsonDraft.trim()&&text===t.jsonInvalidShort));
 }
+function dismissJson(e){
+  e.preventDefault();e.stopPropagation();jsonBoxOpen=false;render();q('toggleJsonBox').focus();
+}
 function renderPreview(){
   const area=q('appearancePreview');
   area.hidden=view!=='settings'||!['geometryGroup','colorsGroup','tooltipGroup'].includes(prefSection);
@@ -98,6 +102,7 @@ function renderPreview(){
   setHTML('appearancePreview',UI.previewHTML(state,effective,prefSection,!!previewDraft));
 }
 function render(){
+  if(closed)return;
   UI.setLanguage(cfg.language);if(mountedLanguage!==UI.language)mount();
   document.documentElement.lang=UI.language;document.documentElement.dataset.theme=cfg.theme;
   q('overview').hidden=view!=='overview';q('overviewFooter').hidden=view!=='overview';q('prefsHolder').hidden=view!=='settings';q('prefs').hidden=view!=='settings';
@@ -111,8 +116,13 @@ function render(){
   q('plan').hidden=!plan;
   const emptyState=!state?'empty':state.status==='loading'||state.status==='switching'?'loading':['signedOut','forbidden','limited','unsupported','identity','offline'].includes(state.status)?'error':'empty';
   q('meters').setAttribute('aria-busy',String(!state?.usage&&emptyState==='loading'));
-  setHTML('profiles',UI.profilesHTML(remember?profiles:[],cfg,!!state?.usage,Date.now(),bridge));
+  const focusedTarget=document.activeElement?.dataset?.openTarget;
+  const replaced=setHTML('profiles',UI.profilesHTML(remember?profiles:[],cfg,!!state?.usage,Date.now(),bridge));
   syncOpenBusy();
+  if(replaced&&focusedTarget&&!openBusy){
+    const buttons=q('profiles').querySelectorAll('[data-open-target]');
+    Array.from(buttons).find(btn=>btn.dataset.openTarget===focusedTarget)?.focus({preventScroll:true});
+  }
   q('compareProfiles').checked=remember;
   q('compareProfiles').disabled=privateTab||comparisonBusy||overviewRevision===0;
   const slotWrap=q('bridgeSlotWrap');
@@ -120,7 +130,10 @@ function render(){
     slotWrap.hidden=!bridge.ready||privateTab;
     for(const val of ['auto','personal','work']){
       const b=q('profileSlot_'+val);
-      if(b){b.setAttribute('aria-checked',String((bridge.slot||'auto')===val));b.disabled=comparisonBusy;}
+      if(b){
+        const checked=(bridge.slot||'auto')===val;
+        b.setAttribute('aria-checked',String(checked));b.setAttribute('tabindex',checked?'0':'-1');b.disabled=comparisonBusy;
+      }
     }
   }
   renderMeters(state?.usage?UI.meters(state.usage,cfg,state):`<p class="empty" data-state="${emptyState}">${UI.esc(state?t[state.status]||t.loading:t.noTab)}</p>`);
@@ -135,11 +148,16 @@ function render(){
       if(activeIdx>=0){box.querySelectorAll?.('a,summary,button')?.[activeIdx]?.focus?.({preventScroll:true});}
     }
   }
-  q('status').textContent=statusCopied?t.statusCopied:state?.usage?(info.stale?t.stale:t.auto):(state?t[state.status]||t.loading:t.empty);q('status').dataset.stale=statusCopied?'no':info.stale?'yes':'no';
+  q('status').textContent=state?.usage?(info.stale?t.stale:t.auto):(state?t[state.status]||t.loading:t.empty);q('status').dataset.stale=info.stale?'yes':'no';
   q('checked').textContent=state?.updatedAt?UI.shortTime(state.updatedAt):'—';
   q('checked').title=state?.updatedAt?`${t.source} · ${UI.dateTime(state.updatedAt)}`:'';
-  const copyBtn=q('copyStatus');
-  if(copyBtn){copyBtn.disabled=!state?.usage;copyBtn.dataset.copied=statusCopied?'yes':'no';setHTML('copyStatus',UI.svg(statusCopied?'check':'copy'));}
+  q('copyStatus').disabled=!state?.usage;
+  for(const id of ['copyStatus','copyAppearance','copySettings']){
+    const copied=copiedAction===id;
+    q(id).dataset.copied=copied?'yes':'no';
+    q(id).setAttribute('aria-busy',String(copyBusy===id));
+    setHTML(id,UI.svg(copied?'check':'copy')+(id==='copyStatus'?'':UI.esc(t[id])));
+  }
   const refreshBtn=q('refreshNow');
   if(refreshBtn){refreshBtn.disabled=refreshBusy||selectedTabId==null;refreshBtn.dataset.busy=refreshBusy?'yes':'no';}
   if(cfg!==lastControlsCfg||UI.language!==lastControlsLang){
@@ -149,11 +167,13 @@ function render(){
     const colors=UI.paintColors(cfg);q('contrastHint').textContent=((cfg.backgroundOpacity===100&&C.contrast(colors.percent,colors.background)<4.5)||C.contrast(colors.pillText,colors.pill)<4.5||C.contrast(colors.tooltipText,colors.tooltip)<4.5)?t.lowContrast:'';
   }
   q('colorSaveStatus').textContent=saveState==='saving'?t.saving:saveState==='saved'?t.saved:saveState==='error'?t.notSaved:t.autosave;q('colorSaveStatus').dataset.state=saveState;colorEditor?.update();
-  q('backupStatus').textContent=backupState?t[backupState]:'';q('undoImport').hidden=!undoSettings;
+  q('backupStatus').textContent=backupState?t[backupState]:'';
+  q('backupStatus').className=backupState.startsWith('copied')?'sr-only':'note';
+  q('undoImport').hidden=!undoSettings;
   q('retrySave').hidden=!failedCfg;
   q('settingsJsonBox').readOnly=importBusy;
   for(const key of ['exportSettings','importSettings','copyAppearance','copySettings','pasteClipboard','applyJsonBtn','saveDefaultPreset','clearDefaultPreset','undoImport']){
-    q(key).disabled=importBusy||copyBusy;
+    q(key).disabled=importBusy||!!copyBusy&&copyBusy!==key;
   }
   q('jsonPanel').hidden=!jsonBoxOpen;q('toggleJsonBox').setAttribute('aria-expanded',String(jsonBoxOpen));
   if(document.activeElement!==q('settingsJsonBox')&&q('settingsJsonBox').value!==jsonDraft)q('settingsJsonBox').value=jsonDraft;
@@ -161,7 +181,7 @@ function render(){
   const presetTheme=defaultPreset?(t[defaultPreset.theme]||defaultPreset.theme):'';
   const presetMetric=defaultPreset?.metric==='used'?` · ${t.metricUsed}`:'';
   q('defaultPresetStatus').textContent=defaultPreset?`${t.personalDefault} · ${defaultPreset.diameter} px · ${presetTheme}${presetMetric}`:t.defaultEmpty;
-  q('applyDefaultPreset').disabled=!defaultPreset||importBusy||copyBusy;q('clearDefaultPreset').hidden=!defaultPreset;
+  q('applyDefaultPreset').disabled=!defaultPreset||importBusy||!!copyBusy;q('clearDefaultPreset').hidden=!defaultPreset;
   q('pin').hidden=isPinned;q('error').textContent=errorCode?t[errorCode]:errorMessage;
   q('modeHint').hidden=!cfg.hidden;
   if(pendingScroll){
@@ -223,8 +243,9 @@ function bindSliderPair(key,rangeId,numId,resetId){
     // A fresh gesture supersedes any reset immediately, independent of timing.
     range.onpointerdown=()=>resetGuards.delete(rangeId);
     range.onkeydown=e=>{
-      if(['Delete','Backspace'].includes(e.code||e.key)){e.preventDefault();return reset();}
-      resetGuards.delete(rangeId);
+      const code=C.shortcutCode(e,{field:true});
+      if(['Delete','Backspace'].includes(code)){e.preventDefault();return reset();}
+      if(code)resetGuards.delete(rangeId);
     };
     const slide=(e,delay)=>{
       if(resetGuards.has(rangeId)){
@@ -277,8 +298,9 @@ function bindSliderPair(key,rangeId,numId,resetId){
       return numericChange(key,e);
     };
     num.onkeydown=e=>{
-      if(e.key==='Enter'){e.preventDefault();return numericChange(key,e);}
-      if(e.key==='Escape'){
+      const code=C.shortcutCode(e,{field:true});
+      if(code==='Enter'){e.preventDefault();return numericChange(key,e);}
+      if(code==='Escape'){
         const wasInvalid=num.getAttribute?.('aria-invalid')==='true';
         const expected=String(UI.displayNumber(key,cfg));
         if(num.value===expected&&!wasInvalid&&previewDraft===null)return;
@@ -289,29 +311,51 @@ function bindSliderPair(key,rangeId,numId,resetId){
         UI.setControls(document,cfg,q);
       }
     };
-    num.addEventListener?.('wheel',()=>{if(document.activeElement===num)num.blur?.();},{passive:true});
+    num.addEventListener?.('wheel',e=>{if(document.activeElement===num)e.preventDefault();},{passive:false});
   }
   if(resetBtn)resetBtn.onclick=reset;
+}
+function navigationKey(e,horizontal=false){
+  const code=C.shortcutCode(e);
+  if(['Home','End','ArrowLeft','ArrowRight'].includes(code)||
+     !horizontal&&['ArrowUp','ArrowDown'].includes(code)){
+    e.preventDefault();return code;
+  }
+}
+function nextOption(values,value,code){
+  if(code==='Home')return values[0];
+  if(code==='End')return values.at(-1);
+  const step=code==='ArrowRight'||code==='ArrowDown'?1:-1;
+  return values[(values.indexOf(value)+step+values.length)%values.length];
 }
 function bindRadioGroup(key,values,onPick){
   for(const val of values){
     const btn=q(`${key}_${val}`);if(!btn)continue;
     btn.onclick=()=>onPick(val);
     btn.onkeydown=e=>{
-      if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
-      e.preventDefault();
-      const index=values.indexOf(val);
-      const nextIndex=e.key==='Home'?0:e.key==='End'?values.length-1:(index+(['ArrowRight','ArrowDown'].includes(e.key)?1:-1)+values.length)%values.length;
-      const targetVal=values[nextIndex],res=onPick(targetVal);
+      const code=navigationKey(e);if(!code)return;
+      const targetVal=nextOption(values,val,code),res=onPick(targetVal);
       const focusTarget=()=>q(`${key}_${targetVal}`)?.focus({preventScroll:true});
       if(res?.then)res.then(focusTarget);else focusTarget();
     };
   }
 }
+function confirmCopy(id){
+  clearTimeout(copyFeedbackTimer);copiedAction=id;
+  if(id==='copyStatus')q('copyAnnouncement').textContent=t.statusCopied;
+  copyFeedbackTimer=setTimeout(()=>{
+    copiedAction='';q('copyAnnouncement').textContent='';render();
+  },1800);
+}
+function manualCopy(text){
+  const box=q('manualCopyText');
+  box.value=text;q('manualCopy').showModal();box.focus();box.select();
+}
 async function copySnapshot(kind){
   if(copyBusy||importBusy)return false;
   const source=failedCfg||cfg,at=revision;
-  copyBusy=true;backupState='';render();
+  copyBusy=kind==='appearance'?'copyAppearance':'copySettings';
+  copiedAction='';backupState='';render();
   try{
     await flush();
     if(closed||at!==revision)return false;
@@ -321,17 +365,19 @@ async function copySnapshot(kind){
     try{await navigator.clipboard.writeText(text);copied=true;}catch{}
     if(closed||at!==revision)return false;
     if(copied){
-      if(!jsonBoxOpen)jsonDraft=text;
+      if(!jsonBoxOpen&&!jsonEdited)jsonDraft=text;
       backupState=kind==='appearance'?'copiedAppearance':'copiedSettings';
-    }else{
+      confirmCopy(copyBusy);
+    }else if(jsonEdited)manualCopy(text);
+    else{
       jsonDraft=text;jsonBoxOpen=true;backupState='copyFallback';
     }
     if(!failedCfg)setError();
     render();
-    if(!copied){q('settingsJsonBox')?.focus?.();q('settingsJsonBox')?.select?.();}
+    if(!copied&&!jsonEdited){q('settingsJsonBox')?.focus?.();q('settingsJsonBox')?.select?.();}
     return copied;
   }catch{setError('','transferError');return false;}
-  finally{copyBusy=false;if(!closed)render();}
+  finally{copyBusy='';if(!closed)render();}
 }
 // All import sources share validation, scope and a single acknowledged undo.
 // Never let a delayed file or clipboard read replace an intervening edit.
@@ -411,14 +457,17 @@ async function triggerRefresh(){
   finally{refreshBusy=false;render();}
 }
 async function copyStatus(){
+  if(closed||copyBusy||importBusy)return false;
   const text=UI.formatStatusSummary(state,cfg);if(!text)return false;
+  copyBusy='copyStatus';copiedAction='';render();
   try{
-    if(typeof navigator.clipboard?.writeText!=='function')throw new Error('Clipboard unavailable');
     await navigator.clipboard.writeText(text);
-    statusCopied=true;clearTimeout(copyFeedbackTimer);
-    copyFeedbackTimer=setTimeout(()=>{statusCopied=false;render();},1800);
-    setError();render();return true;
-  }catch{setError('','transferError');render();return false;}
+    if(closed)return false;
+    confirmCopy('copyStatus');setError();return true;
+  }catch{
+    if(!closed)manualCopy(text);
+    return false;
+  }finally{copyBusy='';render();}
 }
 function syncOpenBusy(){
   const container=q('profiles');
@@ -431,7 +480,7 @@ function syncOpenBusy(){
   }
 }
 async function openProfileWindow(target){
-  if(openBusy||!['work','personal'].includes(target))return false;
+  if(closed||privateTab||openBusy||!['work','personal'].includes(target))return false;
   openBusy=true;openBusyTarget=target;syncOpenBusy();
   try{
     const res=await chrome.runtime.sendMessage({type:'limit-live-open-profile',target});
@@ -442,22 +491,6 @@ async function openProfileWindow(target){
     setError('','openError');if(!closed)render();return false;
   }finally{openBusy=false;openBusyTarget=null;if(!closed)syncOpenBusy();}
 }
-async function setProfileSlot(slot){
-  if(comparisonBusy||!['auto','personal','work'].includes(slot))return false;
-  comparisonBusy=true;render();
-  try{
-    const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
-    const res=await chrome.runtime.sendMessage({type:'limit-live-set-slot',slot,activeTabId:tab?.id,incognito:privateTab});
-    if(!res||res.ok===false)throw Error('Slot update failed');
-    selectedTabId=res.tabId??selectedTabId;
-    state=res.state?C.publicSnapshot(res.state):state;
-    profiles=Array.isArray(res.profiles)?res.profiles:profiles;
-    if(res.bridge&&typeof res.bridge==='object')bridge=res.bridge;
-    setError();return true;
-  }catch{
-    setError('','profileError');return false;
-  }finally{comparisonBusy=false;if(!closed)render();}
-}
 function bind(){
   q('compareProfiles').onchange=e=>refresh(e.target.checked);
   q('profiles').onclick=e=>{
@@ -465,18 +498,29 @@ function bind(){
     const target=btn?.getAttribute?.('data-open-target');
     if(target)openProfileWindow(target);
   };
-  bindRadioGroup('profileSlot',['auto','personal','work'],val=>setProfileSlot(val));
+  bindRadioGroup('profileSlot',['auto','personal','work'],val=>refresh(undefined,val));
   q('overviewTab').onclick=()=>setView('overview');q('settings').onclick=()=>setView('settings');
   for(const id of groupIds){
     const tab=q('pref_'+id);tab.onclick=()=>setSection(id);
-    tab.onkeydown=e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const index=groupIds.indexOf(id),next=e.key==='Home'?0:e.key==='End'?groupIds.length-1:(index+(e.key==='ArrowRight'?1:-1)+groupIds.length)%groupIds.length;setSection(groupIds[next]);q('pref_'+groupIds[next]).focus();};
+    tab.onkeydown=e=>{
+      const code=navigationKey(e,true);if(!code)return;
+      const next=nextOption(groupIds,id,code);setSection(next);q('pref_'+next).focus();
+    };
   }
-  for(const id of ['overviewTab','settings'])q(id).onkeydown=e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const overview=e.key==='Home'||e.key!=='End'&&id==='settings';setView(overview?'overview':'settings');q(overview?'overviewTab':'settings').focus();}};
+  const tabs=['overviewTab','settings'];
+  for(const id of tabs)q(id).onkeydown=e=>{
+    const code=navigationKey(e,true);if(!code)return;
+    const next=nextOption(tabs,id,code);setView(next==='settings'?'settings':'overview');q(next).focus();
+  };
   const modes=['Panel','Compact','Icon'];
   for(const mode of modes){
     const btn=q('mode'+mode);
     btn.onclick=()=>persist({hidden:mode==='Icon',collapsed:mode==='Compact'});
-    btn.onkeydown=e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(e.key))return;e.preventDefault();const index=modes.indexOf(mode),next=e.key==='Home'?0:e.key==='End'?modes.length-1:(index+(['ArrowRight','ArrowDown'].includes(e.key)?1:-1)+modes.length)%modes.length;const target=modes[next];persist({hidden:target==='Icon',collapsed:target==='Compact'});q('mode'+target).focus({preventScroll:true});};
+    btn.onkeydown=e=>{
+      const code=navigationKey(e);if(!code)return;
+      const target=nextOption(modes,mode,code);
+      persist({hidden:target==='Icon',collapsed:target==='Compact'});q('mode'+target).focus({preventScroll:true});
+    };
   }
   bindRadioGroup('language',UI.radioGroups.language,val=>persist({language:val}));
   bindRadioGroup('theme',UI.radioGroups.theme,val=>persist({theme:val}));
@@ -500,8 +544,14 @@ function bind(){
   q('copyAppearance').onclick=()=>copySnapshot('appearance');
   q('copySettings').onclick=()=>copySnapshot('settings');
   q('pasteClipboard').onclick=pasteFromClipboard;
-  q('toggleJsonBox').onclick=()=>{jsonBoxOpen=!jsonBoxOpen;if(jsonBoxOpen&&!jsonDraft)jsonDraft=JSON.stringify(C.exportSettings(cfg,version),null,2)+'\n';render();if(jsonBoxOpen)q('settingsJsonBox')?.focus?.();};
-  q('settingsJsonBox').oninput=e=>{jsonDraft=e.target.value;syncJsonSummary();};
+  q('manualCopyLabel').textContent=t.manualCopy;q('manualCopyDone').textContent=t.done;
+  const manualText=q('manualCopyText');
+  q('manualCopy').onclose=()=>{manualText.value='';};
+  q('toggleJsonBox').onclick=()=>{jsonBoxOpen=!jsonBoxOpen;if(jsonBoxOpen&&!jsonEdited&&!jsonDraft)jsonDraft=JSON.stringify(C.exportSettings(cfg,version),null,2)+'\n';render();if(jsonBoxOpen)q('settingsJsonBox')?.focus?.();};
+  q('settingsJsonBox').oninput=e=>{jsonEdited=true;jsonDraft=e.target.value;syncJsonSummary();};
+  q('settingsJsonBox').onkeydown=e=>{
+    if(jsonBoxOpen&&C.shortcutCode(e,{field:true})==='Escape')dismissJson(e);
+  };
   q('applyJsonBtn').onclick=()=>applyJsonText(q('settingsJsonBox').value);
   q('saveDefaultPreset').onclick=saveAsDefaultPreset;
   q('applyDefaultPreset').onclick=applySavedDefaultPreset;
@@ -518,6 +568,8 @@ const tabsObserver=typeof ResizeObserver==='function'?new ResizeObserver(([entry
 const onStorageChanged=(changes,area)=>{
   if(area!=='local')return;
   if(changes.limitLiveSettings&&!saving&&saveTimer===null){
+    // A deletion can be identical to the initial defaults. It still supersedes get().
+    settingsChanged=true;
     const incoming=C.settings(changes.limitLiveSettings.newValue);
     if(JSON.stringify(incoming)!==JSON.stringify(cfg)){
       ++revision;undoSettings=null;backupState='';failedCfg=null;
@@ -525,18 +577,14 @@ const onStorageChanged=(changes,area)=>{
     }
   }
   if(changes.limitLiveDefaultPreset){
+    presetChanged=true;
     try{defaultPreset=changes.limitLiveDefaultPreset.newValue?C.importSettings(JSON.stringify(changes.limitLiveDefaultPreset.newValue)):null;}catch{defaultPreset=null;}
     render();
   }
 };
 const onGlobalKeydown=e=>{
-  if(e.defaultPrevented||e.isComposing||e.repeat||e.metaKey||e.ctrlKey||e.altKey||e.shiftKey)return;
-  const tag=e.target?.tagName?.toLowerCase?.();
-  if(['input','textarea','select'].includes(tag)||e.target?.isContentEditable)return;
-  // Physical codes win on every layout. Key is only a fallback on older hosts.
-  const key=String(e.key||'').toLowerCase();
-  const code=e.code&&e.code!=='Unidentified'?e.code:
-    /^[1-5]$/.test(key)?'Digit'+key:({c:'KeyC','с':'KeyC',r:'KeyR','к':'KeyR',s:'KeyS','ы':'KeyS',o:'KeyO','щ':'KeyO'})[key];
+  const code=C.shortcutCode(e);
+  if(!code||closed||!mountedLanguage)return;
   if(code==='KeyS'||code==='KeyO'){
     const settings=code==='KeyS';
     e.preventDefault();setView(settings?'settings':'overview');
@@ -546,6 +594,7 @@ const onGlobalKeydown=e=>{
     if(code==='KeyR'&&selectedTabId!=null){e.preventDefault();triggerRefresh();}
     else if(code==='KeyC'&&state?.usage){e.preventDefault();copyStatus();}
   }else if(view==='settings'){
+    if(code==='Escape'&&prefSection==='backupGroup'&&jsonBoxOpen)return dismissJson(e);
     const digit=/^(?:Digit|Numpad)([1-5])$/.exec(code)?.[1];
     if(!digit)return;
     const target=groupIds[Number(digit)-1];
@@ -557,12 +606,14 @@ const onSchemeChange=()=>{if(cfg.theme==='system'){lastControlsCfg=null;render()
 colorScheme?.addEventListener?.('change',onSchemeChange);
 globalThis.addEventListener?.('pagehide',()=>{closed=true;clearTimeout(boundsTimer);boundsTimer=null;globalThis.removeEventListener?.('resize',onWinResize);if(clockTimer!==null&&typeof clearInterval==='function')clearInterval(clockTimer);tabsObserver?.disconnect();clearTimeout(copyFeedbackTimer);if(refreshTimer!==null&&typeof clearInterval==='function'){clearInterval(refreshTimer);refreshTimer=null;}chrome.storage.onChanged?.removeListener?.(onStorageChanged);document.removeEventListener?.('keydown',onGlobalKeydown);colorScheme?.removeEventListener?.('change',onSchemeChange);colorEditor?.destroy();flush();});
 document.addEventListener?.('keydown',onGlobalKeydown);
-async function refresh(enabled){
-  const changing=typeof enabled==='boolean';
+// A manual profile action supersedes a pending overview poll. Only the newest
+// request may apply its result or release the busy state.
+async function refresh(enabled,slot){
+  const comparing=typeof enabled==='boolean',changing=comparing||['auto','personal','work'].includes(slot);
   if(closed||comparisonBusy||refreshing&&!changing)return;
   const n=++overviewRevision;
   refreshing=true;
-  if(changing){comparisonBusy=true;q('compareProfiles').disabled=true;}
+  if(changing){comparisonBusy=true;render();}
   try{
     const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
     if(closed||n!==overviewRevision)return;
@@ -572,20 +623,22 @@ async function refresh(enabled){
       const tabState=await chrome.tabs.sendMessage(tab.id,{type:'limit-live-state'},{frameId:0});
       data={tabId:tabState?tab.id:null,remember:false,profiles:[],state:tabState};
     }else{
-      data=await chrome.runtime.sendMessage({type:changing?'limit-live-compare':'limit-live-overview',
-        activeTabId:tab?.id,incognito:privateTab,...(changing?{enabled}:{})});
+      const action=comparing?{type:'limit-live-compare',enabled}:
+        changing?{type:'limit-live-set-slot',slot}:{type:'limit-live-overview'};
+      data=await chrome.runtime.sendMessage({...action,activeTabId:tab?.id,incognito:privateTab});
     }
     if(closed||n!==overviewRevision)return;
-    if(!data||data.ok===false||changing&&data.remember!==enabled)throw Error('Overview unavailable');
+    if(!data||data.ok===false||comparing&&!privateTab&&data.remember!==enabled)throw Error('Overview unavailable');
     selectedTabId=data.tabId??null;
     state=data.state?C.publicSnapshot(data.state):null;
     profiles=Array.isArray(data.profiles)?data.profiles:[];
     remember=data.remember!==false;
     bridge=data.bridge&&typeof data.bridge==='object'?data.bridge:{ready:false,targets:[],slot:'auto',defaultSlot:null,activeKind:null};
     if(changing)setError();
+    return true;
   }catch{
     if(n!==overviewRevision||closed)return;
-    if(changing)setError('','profileError');
+    if(changing&&!privateTab)setError('','profileError');
     else{state=null;selectedTabId=null;profiles=[];bridge={ready:false,targets:[],slot:'auto',defaultSlot:null,activeKind:null};if(privateTab)remember=false;}
   }finally{
     if(n===overviewRevision){
@@ -598,9 +651,10 @@ chrome.storage.onChanged.addListener(onStorageChanged);
 (async()=>{
   try{
     const savedSettings=(await chrome.storage.local.get('limitLiveSettings')).limitLiveSettings;
-    cfg=C.settings(savedSettings);savedCfg=cfg;
+    if(!settingsChanged&&!revision){cfg=C.settings(savedSettings);savedCfg=cfg;}
+    if(closed)return;
     const savedPreset=(await chrome.storage.local.get('limitLiveDefaultPreset')).limitLiveDefaultPreset;
-    if(savedPreset){try{defaultPreset=C.importSettings(JSON.stringify(savedPreset));}catch{}}
+    if(savedPreset&&!presetChanged){try{defaultPreset=C.importSettings(JSON.stringify(savedPreset));}catch{}}
   }catch{}
   if(closed)return;
   render();refresh();

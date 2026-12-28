@@ -15,7 +15,7 @@ function runtime({failure=0,storageFails=false,resetCount,detailsFailure=0,reset
  });context.window=context;context.addEventListener=(k,f)=>listeners[k]=f;context.removeEventListener=(k,f)=>{if(listeners[k]===f)delete listeners[k]};context.postMessage=()=>{};
  for(const path of ['core.js','ui.js','layout.js','pill.js','tooltip.js','content.js'])vm.runInContext(fs.readFileSync(__dirname+'/../extension/'+path,'utf8'),context,{filename:path});
  const settle=async()=>{for(let i=0;i<12;i++)await new Promise(r=>setImmediate(r))};
- return {els,root,storage,requests,context,settle,settings:async patch=>{await context.chrome.storage.local.set({limitLiveSettings:context.LimitLiveCore.settings({...storage.limitLiveSettings,...patch})});await settle()},resetCount:v=>resetCount=v,set:(a,u,v)=>{account=a;user=u;used=v},setFiveHour:v=>fiveHourUsed=v,failure:v=>failure=v,async advance(ms){now+=ms;for(const [id,t] of [...timers])if(t.at<=now){timers.delete(id);t.fn();if(t.interval)timers.set(id,{...t,at:now+t.interval})}await settle()},message(data){context.__deliver=listeners.message;context.__message={source:'limit-live-v1',...data};vm.runInContext("__deliver({source:window,origin:location.origin,data:__message})",context)},pagehide(ev){listeners.pagehide?.(ev)},hasListener:k=>!!listeners[k],observer:()=>observer(),stop:v=>stops=v};
+ return {els,root,storage,requests,context,settle,settings:async patch=>{await context.chrome.storage.local.set({limitLiveSettings:context.LimitLiveCore.settings({...storage.limitLiveSettings,...patch})});await settle()},resetCount:v=>resetCount=v,set:(a,u,v)=>{account=a;user=u;used=v},setFiveHour:v=>fiveHourUsed=v,failure:v=>failure=v,async advance(ms){now+=ms;for(const [id,t] of [...timers])if(t.at<=now){timers.delete(id);t.fn();if(t.interval)timers.set(id,{...t,at:now+t.interval})}await settle()},message(data){context.__deliver=listeners.message;context.__message={source:'limit-live-v1',...data};vm.runInContext("__deliver({source:window,origin:location.origin,data:__message})",context)},pageshow(){listeners.pageshow?.({persisted:true})},pagehide(ev){listeners.pagehide?.(ev)},hasListener:k=>!!listeners[k],observer:()=>observer(),stop:v=>stops=v};
 }
 test('actual content script polls without a refresh click',async()=>{const r=runtime();await r.settle();assert.match(r.els.get('orbPercent').textContent,/80%/);assert.match(r.els.get('orb').attrs['aria-label'],/Weekly/);r.set('a1','u1',65);await r.advance(30000);assert.match(r.els.get('orbPercent').textContent,/35%/);assert.equal(r.requests.filter(r=>r.url?.endsWith('/wham/usage')).length,2)});
 test('actual content script detects a different signed-in user on next poll',async()=>{const r=runtime();await r.settle();r.set('a2','u2',90);await r.advance(30000);assert.match(r.els.get('orbPercent').textContent,/10%/);assert.doesNotMatch(r.els.get('orbPercent').textContent,/80%/)});
@@ -38,6 +38,97 @@ test('manual percentage, arc and tooltip colors apply independently',async()=>{c
 test('hover details can be dismissed with Escape and reopened after leaving',async()=>{const r=runtime();await r.settle();r.els.get('orb').pointerenter();await r.advance(250);assert.equal(r.els.get('orbTooltip').hidden,false);r.context.document.createElement().keydown({key:'Escape'});assert.equal(r.els.get('orbTooltip').hidden,true);r.els.get('orb').pointerleave();r.els.get('orb').pointerenter();await r.advance(250);assert.equal(r.els.get('orbTooltip').hidden,false)});
 test('crossing from circle into tooltip does not close it',async()=>{const r=runtime();await r.settle();r.els.get('orb').pointerenter();await r.advance(250);r.els.get('orb').pointerleave();r.els.get('orbTooltip').pointerenter();await r.advance(200);assert.equal(r.els.get('orbTooltip').hidden,false)});
 test('a longer manual polling interval is respected in hidden tabs',async()=>{const r=runtime();await r.settle();r.context.document.hidden=true;await r.settings({interval:300});await r.advance(120000);assert.equal(r.requests.filter(r=>r.url?.endsWith('/wham/usage')).length,1);await r.advance(180000);assert.equal(r.requests.filter(r=>r.url?.endsWith('/wham/usage')).length,2)});
+test('document_start waits for the root and releases its ready listener on early teardown',async()=>{
+ for(const close of [false,true]){
+   const r=runtime(),doc=r.context.document,root=doc.documentElement;
+   doc.documentElement=null;
+   let start;
+   const register=doc.addEventListener;
+   doc.addEventListener=(name,fn,opts)=>{if(name==='DOMContentLoaded')start=fn;register(name,fn,opts);};
+   await r.settle();
+   assert.equal(r.requests.length,0);
+   assert.equal(r.hasListener('DOMContentLoaded'),true);
+   if(close){r.pagehide({persisted:false});assert.equal(r.hasListener('DOMContentLoaded'),false);}
+   doc.documentElement=root;start();await r.settle();
+   assert.equal(r.requests.filter(req=>req.url?.endsWith('/wham/usage')).length,close?0:1);
+ }
+});
+test('a critical primary window does not recolor the healthy mini or tooltip bar',async()=>{
+ const r=runtime({fiveHourUsed:10});
+ r.set('a1','u1',95);await r.settle();
+ await r.settings({colorOverrides:{ring:'#123456',critical:'#bc2134'}});
+ const style=r.context.document.createElement().style;
+ assert.equal(style['--orb-ring'],'#bc2134');
+ assert.equal(style['--mini-ring'],'#123456');
+ assert.equal(style['--tip-ring'],'#123456');
+ assert.match(r.root.innerHTML,/\.tip-bar-fill\{[^}]*background:var\(--tip-ring/);
+});
+test('tooltip and pill use physical activation and dismissal without taking IME, repeat or page editor keys',async()=>{
+ const r=runtime();await r.settle();
+ const cluster=r.els.get('orbCluster'),tip=r.els.get('orbTooltip'),host=r.context.document.createElement();
+ const preventDefault=()=>assert.fail('protected key was captured');
+ for(const extra of [{isComposing:true},{keyCode:229},{repeat:true},{ctrlKey:true},{target:{isContentEditable:true}}]){
+   cluster.keydown({key:'Enter',code:'Enter',preventDefault,...extra});
+ }
+ assert.equal(tip.hidden,true);
+ cluster.keydown({key:'ф',code:'Space',preventDefault(){}});
+ assert.equal(tip.hidden,false);
+ for(const extra of [{keyCode:229},{repeat:true},{isComposing:true},{target:{tagName:'TEXTAREA'}}]){
+   host.keydown({key:'Escape',code:'Escape',preventDefault,...extra});
+ }
+ assert.equal(tip.hidden,false);
+ host.keydown({key:'э',code:'Escape'});
+ assert.equal(tip.hidden,true);
+ await r.settings({collapsed:true});
+ const pill=r.els.get('pill');
+ for(const extra of [{keyCode:229},{repeat:true},{isComposing:true}])pill.onkeydown({key:'Enter',code:'Enter',preventDefault,...extra});
+ assert.equal(host.dataset.collapsed,'yes');
+ pill.onkeydown({code:'Space',key:'ф',preventDefault(){}});
+ assert.equal(host.dataset.collapsed,'no');
+});
+test('mode changes and teardown cancel delayed tips and detach pill handlers',async()=>{
+ const r=runtime();await r.settle();
+ const host=r.context.document.createElement(),tip=r.els.get('orbTooltip');
+ r.els.get('orb').pointerenter();
+ await r.settings({collapsed:true});
+ await r.advance(300);
+ assert.equal(tip.hidden,true);
+ let removed=false;host.remove=()=>{removed=true;};
+ r.pagehide({persisted:false});
+ assert.equal(removed,true);
+ assert.equal(r.els.get('pill').onclick,null);
+ assert.equal(r.els.get('pillMini').onkeydown,null);
+});
+test('secondary clicks and returning a drag to its origin do not pin, focused tip links stay visible',async()=>{
+ const r=runtime();await r.settle();
+ const cluster=r.els.get('orbCluster'),tip=r.els.get('orbTooltip');
+ cluster.pointerdown({button:2});cluster.pointerup({button:2});
+ assert.equal(tip.hidden,true);
+ cluster.pointerdown({clientX:5,clientY:5});
+ cluster.pointermove({clientX:70,clientY:10});
+ cluster.pointerup({clientX:5,clientY:5});
+ assert.equal(tip.hidden,true);
+ cluster.focusin();await r.advance(250);
+ tip.focusin();tip.pointerleave();await r.advance(200);
+ assert.equal(tip.hidden,false);
+});
+test('a late initial settings read cannot undo a more recent widget storage event',async()=>{
+ const r=runtime();await r.settings({diameter:96,language:'ru'});
+ const host=r.context.document.createElement();
+ assert.equal(host.style['--diameter'],'96px');
+ assert.equal(host.lang,'ru');
+});
+test('a suspended page ignores focus, observers, storage rescheduling and late requests until pageshow',async()=>{
+ const r=runtime();await r.settle();
+ const calls=()=>r.requests.length;
+ const before=calls();
+ r.pagehide({persisted:true});r.observer();
+ await r.settings({interval:60});
+ r.message({type:'reset'});await r.advance(120000);
+ assert.equal(calls(),before);
+ r.pageshow();await r.advance(5000);
+ assert.ok(calls()>before);
+});
 
 test('banked reset details are fetched read-only and cached between ordinary polls',async()=>{const r=runtime({resetCount:2});await r.settle();let snapshot=r.requests.filter(r=>r.message?.type==='limit-live-snapshot').at(-1).message.state;assert.equal(snapshot.usage.resets.available,2);assert.equal(snapshot.usage.resets.details[0].title,'Full reset');assert.equal(r.requests.filter(r=>r.url?.endsWith('/rate-limit-reset-credits')).length,1);assert.ok(r.requests.filter(r=>r.url).every(r=>r.method==='GET'));await r.advance(30000);assert.equal(r.requests.filter(r=>r.url?.endsWith('/rate-limit-reset-credits')).length,1);assert.doesNotMatch(JSON.stringify(r.storage),/private-credit-id/)});
 test('zero or absent banked resets do not cause extra requests',async()=>{for(const resetCount of [undefined,0]){const r=runtime({resetCount});await r.settle();assert.equal(r.requests.filter(r=>r.url?.endsWith('/rate-limit-reset-credits')).length,0)}});

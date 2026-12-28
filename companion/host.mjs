@@ -21,9 +21,12 @@ const VALID_PLANS = new Set([
   "business", "business_standard", "business_premium", "work", "enterprise",
   "edu", "education", "self_serve_business_prolite", "self_serve_business",
 ]);
-const VALID_WINDOW_KINDS = new Set(["weekly", "fiveHour", "unknown"]);
+const VALID_WINDOW_KINDS = new Set(["weekly", "fiveHour", "other", "unknown"]);
 const VALID_EFFORTS = new Set(["low", "medium", "high", "max", "ultra"]);
 const VALID_SPEEDS = new Set(["standard", "fast", "ultrafast"]);
+// The standalone host is installed without core.js. Only accept its public labels.
+const VALID_MODELS = new Set(["GPT-6.3 Astra", "GPT-6.2 Astra", "GPT-6.2 Sol", "GPT-6 Astra", "GPT-6.1 Sol"]);
+const RESET_TITLES = new Set(["Full reset", "Weekly reset", "Weekly pass", "Weekly", "5-hour reset", "Usage reset"]);
 const ALLOWED_BIN_NAMES = new Set(["chrome.exe", "msedge.exe"]);
 const ALLOWED_CHATGPT_ORIGIN = "https://chatgpt.com";
 
@@ -58,25 +61,39 @@ function sanitizeWindow(w) {
   if (observedMs !== null) out.observedMs = observedMs;
   const observedDelta = finiteNum(w.observedDelta, 0, 100);
   if (observedDelta !== null) out.observedDelta = observedDelta;
+  const recent = finiteNum(w.recentRate, 0, 1200);
+  if (recent !== null) out.recentRate = recent;
+  const { model, speed } = w.tierContext || {};
+  if ((model === "" || VALID_MODELS.has(model)) && (speed === "" || VALID_SPEEDS.has(speed))) {
+    const rates = {};
+    for (const tier of VALID_EFFORTS) {
+      const rate = finiteNum(w.tierRates?.[tier], 0, 1200);
+      if (rate !== null) rates[tier] = rate;
+    }
+    if (Object.keys(rates).length) Object.assign(out, { tierRates: rates, tierContext: { model, speed } });
+  }
   return out;
 }
 
 function sanitizeResets(r) {
   if (!r || typeof r !== "object") return null;
   const available = finiteNum(r.available, 0, 100);
-  if (available === null) return null;
+  if (!Number.isSafeInteger(available)) return null;
   const details = [];
-  if (Array.isArray(r.details)) {
-    for (const d of r.details.slice(0, 16)) {
+  const detailsKnown = r.detailsKnown === true && Array.isArray(r.details);
+  if (detailsKnown) {
+    for (const d of r.details.slice(0, Math.min(20, available))) {
       if (!d || typeof d !== "object") continue;
       const item = {};
       const expiresAt = finiteNum(d.expiresAt, 0, 4102444800000);
       if (expiresAt !== null) item.expiresAt = expiresAt;
       if (d.scope === "full" || d.scope === "weekly" || d.scope === "fiveHour") item.scope = d.scope;
+      if (d.full === true) item.full = true;
+      if (RESET_TITLES.has(d.title)) item.title = d.title;
       details.push(item);
     }
   }
-  const out = { available, details };
+  const out = { available, detailsKnown, details };
   if (r.eligible === true || r.eligible === false) out.eligible = r.eligible;
   if (r.partial === true) out.partial = true;
   return out;
@@ -95,7 +112,7 @@ export function sanitizeState(raw, now = Date.now()) {
   if (typeof u.plan === "string" && VALID_PLANS.has(u.plan.toLowerCase())) {
     usage.plan = u.plan.toLowerCase();
   }
-  if (typeof u.model === "string" && /^[A-Za-z0-9 ._-]{1,40}$/.test(u.model)) {
+  if (VALID_MODELS.has(u.model) || u.model === "Instant") {
     usage.model = u.model;
   }
   if (typeof u.effort === "string" && VALID_EFFORTS.has(u.effort.toLowerCase())) {
@@ -106,7 +123,8 @@ export function sanitizeState(raw, now = Date.now()) {
   }
   const resets = sanitizeResets(u.resets);
   if (resets) usage.resets = resets;
-  return { status: "current", updatedAt, usage };
+  const interval = finiteNum(raw.interval, 30, 2147483);
+  return { status: "current", updatedAt, usage, ...(interval !== null ? { interval } : {}) };
 }
 
 export function sanitizeProfileEntry(entry, now = Date.now()) {
@@ -157,8 +175,38 @@ function readJsonSafe(filePath, fallback) {
 function writeJsonAtomic(filePath, data) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), "utf8");
-  fs.renameSync(tmp, filePath);
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(data, null, 2), "utf8");
+    fs.renameSync(tmp, filePath);
+  } finally {
+    fs.rmSync(tmp, { force: true });
+  }
+}
+
+// Each sendNativeMessage starts a separate process. Serialize the entire
+// read/merge/rename, including expiry pruning and explicit comparison clears.
+function withProfileLock(filePath, run) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const lock = filePath + ".lock";
+  const deadline = performance.now() + 900; // Below the worker's 1500 ms timeout.
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  for (;;) {
+    try {
+      fs.closeSync(fs.openSync(lock, "wx"));
+      break;
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+      if (performance.now() >= deadline) return { ok: false, error: "profile sync busy" };
+      const owner = fs.statSync(lock, { throwIfNoEntry: false });
+      if (owner && Date.now() - owner.mtimeMs > 30000) fs.rmSync(lock, { force: true });
+      else Atomics.wait(pause, 0, 0, 10);
+    }
+  }
+  try {
+    return run();
+  } finally {
+    fs.unlinkSync(lock);
+  }
 }
 
 export function extractCallerExtId(argv = process.argv) {
@@ -220,15 +268,20 @@ export function handleMessage(msg, { dataDir = resolveBridgeDataDir(), callerExt
   const extSlotMap = cfg && typeof cfg.extSlotMap === "object" && cfg.extSlotMap ? cfg.extSlotMap : {};
   const mappedSlot = callerExtId && VALID_SLOTS.has(extSlotMap[callerExtId]) ? extSlotMap[callerExtId] : null;
 
-  if (msg.op === "sync") {
-    const stored = readJsonSafe(syncPath, { version: 1, profiles: [] });
+  if (msg.op === "sync" || msg.op === "clear") return withProfileLock(syncPath, () => {
+    if (msg.op === "clear") {
+      writeJsonAtomic(syncPath, { version: 1, updatedAt: now, profiles: [] });
+      return { ok: true, profiles: [], targets: availableTargets, defaultSlot: mappedSlot };
+    }
+    const stored = readJsonSafe(syncPath, null)?.profiles;
     let incoming = null;
     if (msg.profile && typeof msg.profile === "object") {
-      const slot = VALID_SLOTS.has(msg.profile.slot) ? msg.profile.slot : (mappedSlot || "profile");
+      const slot = msg.autoSlot === true && mappedSlot ? mappedSlot :
+        VALID_SLOTS.has(msg.profile.slot) ? msg.profile.slot : (mappedSlot || "profile");
       incoming = { ...msg.profile, slot, seenAt: now };
     }
-    const merged = mergeProfiles(stored.profiles, incoming, now);
-    if (incoming || (Array.isArray(stored.profiles) && stored.profiles.length !== merged.length)) {
+    const merged = mergeProfiles(stored, incoming, now);
+    if (incoming || (Array.isArray(stored) && stored.length !== merged.length)) {
       writeJsonAtomic(syncPath, { version: 1, updatedAt: now, profiles: merged });
     }
     return {
@@ -237,12 +290,7 @@ export function handleMessage(msg, { dataDir = resolveBridgeDataDir(), callerExt
       targets: availableTargets,
       defaultSlot: mappedSlot,
     };
-  }
-
-  if (msg.op === "clear") {
-    writeJsonAtomic(syncPath, { version: 1, updatedAt: now, profiles: [] });
-    return { ok: true, profiles: [], targets: availableTargets, defaultSlot: mappedSlot };
-  }
+  });
 
   if (msg.op === "open") {
     const target = typeof msg.target === "string" ? msg.target : "";

@@ -51,9 +51,10 @@ function mergeBridgeProfiles(data,remoteRows,now){
     if(!validKey(entry?.key))continue;
     const state=C.publicSnapshot(entry.state);
     if(!state.usage||state.status!=='current'||!state.updatedAt||state.updatedAt>now+2000||now-state.updatedAt>=PROFILE_TTL)continue;
-    const slot=VALID_SLOTS.has(entry.slot)?entry.slot:C.profileKind(state.usage);
+    if(state.updatedAt<=data.clearedAt)continue;
     const row={...state,usage:{...state.usage,additional:[]}};
     const localTab=Object.values(data.tabs).some(t=>t.profileKey===entry.key);
+    const slot=localTab?effectiveSlot(state.usage):VALID_SLOTS.has(entry.slot)?entry.slot:C.profileKind(state.usage);
     const found=data.profiles.find(p=>p.key===entry.key);
     if(found){
       if(row.updatedAt>found.state.updatedAt){found.state=row;found.remote=!localTab;}
@@ -70,9 +71,13 @@ function mergeBridgeProfiles(data,remoteRows,now){
   }
 }
 async function syncBridge(data,pushProfile=null){
-  const req=pushProfile?{op:'sync',profile:pushProfile}:{op:'sync'};
+  // The host knows its mapping even on the first push after a worker wake.
+  const req=pushProfile?{op:'sync',profile:pushProfile,autoSlot:profileSlot==='auto'}:{op:'sync'};
   const resp=await sendBridge(req);
-  if(!resp||resp.ok!==true)return false;
+  if(!resp||resp.ok!==true){
+    bridgeReady=false;bridgeTargets=[];
+    return false;
+  }
   bridgeReady=true;
   bridgeTargets=Array.isArray(resp.targets)?resp.targets.filter(x=>VALID_TARGETS.has(x)):[];
   bridgeDefaultSlot=resp.defaultSlot==='personal'||resp.defaultSlot==='work'?resp.defaultSlot:null;
@@ -189,7 +194,8 @@ async function load(){
   }
   const remember=saved?.remember!==false;
   const profiles=remember?unpackProfiles(saved?.profiles,Date.now()):[];
-  const data={selected:saved?.selected??null,tabs,remember,profiles};
+  const clearedAt=Number.isFinite(saved?.clearedAt)?saved.clearedAt:0;
+  const data={selected:saved?.selected??null,tabs,remember,profiles,clearedAt};
   if(saved?.profiles?.length>profiles.length)await store(data);
   return data;
 }
@@ -216,7 +222,7 @@ function resetLine(resets,locale,now){
   return count+' · '+(ru?'Использовать до ':'Use by ')+formatter.format(at)+
     (tone==='soon'||tone==='urgent'?' · '+(ru?'осталось ':'')+remaining+(ru?'':' left'):'');
 }
-async function paint(state={},tabId){
+async function paint(state={},tabId,cache=true){
   const now=Date.now(),badge=C.badge(state,now,toolbarCfg),{primary,secondary}=C.selectWindows(state),w=C.selectBadgeWindow(state,toolbarCfg)||primary;
   const other=w===primary?secondary:w===secondary?primary:null;
   const locale=ru?'ru':'en';
@@ -242,10 +248,10 @@ async function paint(state={},tabId){
     time?`${pool} · ${C.POOL} · ${time}`:`${pool} · ${C.POOL}`
   ].filter(Boolean).join('\n'):`Limit Live · ${ru?'открой ChatGPT для обновления лимитов':'open ChatGPT to update allowance'}\n${C.POOL}`;
   const key=tabId??'global',signature=JSON.stringify([badge.text,badge.color,title]);
-  if(painted.get(key)===signature)return;
+  if(cache&&painted.get(key)===signature)return;
   const target=tabId===undefined?{}:{tabId};
   await Promise.all([chrome.action.setBadgeText({...target,text:badge.text}),chrome.action.setBadgeBackgroundColor({...target,color:badge.color}),chrome.action.setBadgeTextColor({...target,color:'#ffffff'}),chrome.action.setTitle({...target,title})]);
-  painted.set(key,signature);
+  if(cache)painted.set(key,signature);
 }
 async function repaint(data){
   let dirty=false;
@@ -283,18 +289,21 @@ const trustedContent=sender=>{
 chrome.runtime.onMessage.addListener((message,sender,respond)=>{
   if(message?.type==='limit-live-snapshot'&&trustedContent(sender)){
     enqueue(async()=>{
-      const data=await load(),id=sender.tab.id;
+      const id=sender.tab.id;
       const state=C.publicSnapshot(message.state);
       if(sender.tab.incognito){
-        await paint(state,id);
+        if(!langLoaded)langLoaded=await syncLanguage();
+        await paint(state,id,false);
         respond({ok:true});
         return;
       }
+      const data=await load();
       const old=data.tabs[id];
       const profileKey=state.usage&&validKey(message.profileKey)?message.profileKey:null;
       if(state.status==='signedOut'){
         // Do not resurrect closed profiles after a sign-out and tab close.
         data.profiles=[];
+        data.clearedAt=Date.now();
       }
       const delayed=profileKey&&old?.profileKey===profileKey&&state.status==='current'&&
         old.state.status==='current'&&old.state.updatedAt>state.updatedAt;
@@ -322,7 +331,7 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
   }
   if((message?.type==='limit-live-overview'||message?.type==='limit-live-compare'||message?.type==='limit-live-set-slot')&&trustedPopup(sender)){
     enqueue(async()=>{
-      if(message.incognito===true){respond({tabId:null,state:null,profiles:[],remember:false,bridge:{ready:false,targets:[],slot:'auto',defaultSlot:null,activeKind:null}});return;}
+      if(message.incognito===true||sender.tab?.incognito){respond({tabId:null,state:null,profiles:[],remember:false,bridge:{ready:false,targets:[],slot:'auto',defaultSlot:null,activeKind:null}});return;}
       const data=await load();
       if(message.type==='limit-live-compare'){
         if(typeof message.enabled!=='boolean'){respond({ok:false});return;}
@@ -332,14 +341,15 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
           for(const t of Object.values(data.tabs))remember(data,t.profileKey,t.state);
           await syncBridge(data,null);
         }else{
+          data.clearedAt=Date.now();
           await sendBridge({op:'clear'});
         }
         await store(data);
       }else if(message.type==='limit-live-set-slot'){
         const nextSlot=message.slot;
         if(!['auto','personal','work'].includes(nextSlot)){respond({ok:false});return;}
+        await chrome.storage.local.set({limitLiveProfileSlot:nextSlot});
         profileSlot=nextSlot;
-        try{await chrome.storage.local?.set?.({limitLiveProfileSlot:nextSlot});}catch{}
         const selTab=hasTab(data.tabs,message.activeTabId)?data.tabs[message.activeTabId]:(hasTab(data.tabs,data.selected)?data.tabs[data.selected]:null);
         if(data.remember&&selTab?.profileKey&&selTab.state?.status==='current'&&selTab.state.usage){
           const resolved=effectiveSlot(selTab.state.usage);
@@ -365,7 +375,7 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
   if(message?.type==='limit-live-open-profile'&&trustedPopup(sender)){
     enqueue(async()=>{
       const target=message.target;
-      if(!VALID_TARGETS.has(target)){respond({ok:false});return;}
+      if(message.incognito===true||sender.tab?.incognito||!VALID_TARGETS.has(target)){respond({ok:false});return;}
       const resp=await sendBridge({op:'open',target});
       respond({ok:!!resp?.ok});
     }).catch(()=>respond({ok:false}));
@@ -376,7 +386,17 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
 chrome.tabs.onActivated.addListener(info=>fire(async()=>{const data=await load();if(hasTab(data.tabs,info.tabId)){data.selected=info.tabId;await store(data);await paint(data.tabs[info.tabId].state);}}));
 chrome.tabs.onRemoved.addListener(id=>fire(async()=>{const data=await load();if(!hasTab(data.tabs,id))return;delete data.tabs[id];painted.delete(id);if(Number(data.selected)===id)data.selected=pickNewest(data.tabs);await store(data);await paint((hasTab(data.tabs,data.selected)?data.tabs[data.selected].state:null)||{status:'offline'});}));
 chrome.tabs.onUpdated.addListener((id,change)=>{if(change.status!=='loading')return;fire(async()=>{const data=await load();if(!hasTab(data.tabs,id))return;painted.delete(id);data.tabs[id].state=C.snapshot({status:'loading'});data.tabs[id].profileKey=null;data.tabs[id].loadingSince=Date.now();await store(data);await paint(data.tabs[id].state,id).catch(()=>{});if(Number(data.selected)===id)await paint(data.tabs[id].state);});});
-chrome.storage.onChanged?.addListener((changes,area)=>{if(area==='local'&&changes.limitLiveSettings){applySettings(changes.limitLiveSettings.newValue);langLoaded=true;fire(async()=>repaint(await load()));}});
+chrome.storage.onChanged?.addListener((changes,area)=>{
+  if(area!=='local'||!changes.limitLiveSettings&&!changes.limitLiveProfileSlot)return;
+  fire(async()=>{
+    const data=await load();
+    if(changes.limitLiveProfileSlot){
+      const slot=changes.limitLiveProfileSlot.newValue;
+      profileSlot=VALID_TARGETS.has(slot)?slot:'auto';
+    }
+    if(changes.limitLiveSettings){applySettings(changes.limitLiveSettings.newValue);await repaint(data);}
+  });
+});
 async function ensure(){await chrome.alarms.create('limit-live-freshness',{periodInMinutes:1});alarmChecked=true;await repaint(await load());}
 chrome.alarms.onAlarm.addListener(alarm=>{if(alarm.name==='limit-live-freshness')fire(async()=>repaint(await load()));});
 chrome.runtime.onInstalled.addListener(()=>fire(ensure));chrome.runtime.onStartup.addListener(()=>fire(ensure));

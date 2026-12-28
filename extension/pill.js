@@ -7,9 +7,10 @@ class PillRing {
     this.shell=shell;this.svg=svg;this.track=track;this.progress=progress;this.size=null;this.model=null;this.cfg=null;this.key='';this.attrs=new WeakMap();this.stopped=false;
     if(typeof ResizeObserver==='function'){
       this.observer=new ResizeObserver(entries=>{
-        if(this.stopped)return;
+        if(this.stopped||!this.active())return;
         const rect=entries.find(entry=>entry.target===shell)?.contentRect;
         if(rect?.width>0&&rect.height>0){this.size={width:rect.width,height:rect.height};this.paint();}
+        else if(rect)this.size=null;
       });this.observer.observe(shell);
     }
   }
@@ -21,8 +22,13 @@ class PillRing {
   update(model,cfg){
     if(this.stopped)return;this.model=model;this.cfg=cfg;
     this.shell.dataset.stale=model.stale?'yes':'no';this.shell.dataset.shadow=cfg.shadow?'yes':'no';this.shell.dataset.glow=cfg.glow?'yes':'no';
-    if(!this.active())return;
-    if(!this.observer||!this.size){const rect=this.shell.getBoundingClientRect();if(rect.width>0&&rect.height>0)this.size={width:rect.width,height:rect.height};}
+    if(!this.active()){this.size=null;return;}
+    if(!this.observer||!this.size){
+      // Unlike getBoundingClientRect, layout dimensions exclude the hover transform.
+      const {offsetWidth:width,offsetHeight:height}=this.shell;
+      const rect=width&&height?{width,height}:this.shell.getBoundingClientRect();
+      if(rect.width>0&&rect.height>0)this.size={width:rect.width,height:rect.height};
+    }
     this.paint();
   }
   paint(){

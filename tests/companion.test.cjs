@@ -6,6 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { pathToFileURL } = require('node:url');
 const { spawnSync } = require('node:child_process');
+const C = require('../extension/core.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const KEY_A = 'a'.repeat(64);
@@ -16,6 +17,87 @@ function makeSnap(remaining, now, plan = 'self_serve_business', hasFiveHour = fa
   if (hasFiveHour) windows.push({ kind: 'fiveHour', seconds: 18000, remaining: Math.max(0, remaining - 10), resetAt: now + 7200000 });
   return { status: 'current', updatedAt: now, usage: { plan, windows, additional: [] } };
 }
+
+test('bridge round trip retains zero rates, tier context and full and partial reset advice without private fields', async () => {
+  const host = await import('../companion/host.mjs');
+  const now = Date.now();
+  for (const [title, scope] of [['Full reset', 'full'], ['Weekly reset', 'weekly'], ['5-hour reset', 'fiveHour']]) {
+    const state = makeSnap(14, now, 'plus', true);
+    state.interval = 120;
+    Object.assign(state.usage, {
+      model: C.ASTRA, speed: 'fast', effort: 'high',
+      resets: { available: 2, detailsKnown: true, details: [
+        { title, full: scope === 'full', expiresAt: now + 3600000, id: 'private' },
+        { title: 'private', expiresAt: null },
+      ] },
+    });
+    for (const w of state.usage.windows) Object.assign(w, {
+      recentRate: 0, tierRates: { high: 48, medium: 0, ultra: -1, private: 5 },
+      tierContext: { model: C.ASTRA, speed: 'fast', private: 'private' },
+    });
+    const clean = host.sanitizeState(host.sanitizeState(state, now), now);
+    assert.doesNotMatch(JSON.stringify(clean), /private/);
+    const remote = C.publicSnapshot(clean);
+    assert.equal(remote.interval, 120);
+    assert.deepEqual(remote.usage.windows, C.publicSnapshot(state).usage.windows);
+    assert.equal(C.redemption(remote, now)?.scope, scope);
+    assert.deepEqual(C.redemption(remote, now), C.redemption(state, now));
+    state.usage.model = 'private';
+    state.usage.resets.detailsKnown = false;
+    const unknown = host.sanitizeState(state, now);
+    assert.equal(unknown.usage.model, undefined);
+    assert.equal(unknown.usage.resets.detailsKnown, false);
+  }
+});
+
+test('first auto push respects the configured slot, a manual slot still wins, and concurrent syncs merge', async () => {
+  const host = await import('../companion/host.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'll-sync-'));
+  try {
+    const now = Date.now(), opts = { dataDir: dir, callerExtId: 'ext', now };
+    fs.writeFileSync(path.join(dir, 'bridge-config.json'), JSON.stringify({ extSlotMap: { ext: 'personal' } }));
+    const profile = { key: KEY_A, state: makeSnap(80, now), slot: 'work' };
+    assert.equal(host.handleMessage({ op: 'sync', autoSlot: true, profile }, opts).profiles[0].slot, 'personal');
+    assert.equal(host.handleMessage({ op: 'sync', profile }, opts).profiles[0].slot, 'work');
+
+    // Hold the first writer between its read and rename while a second host starts.
+    const { spawn } = require('node:child_process');
+    const file = path.join(dir, 'profiles-sync.json');
+    const script = `
+      import fs from 'node:fs';
+      import {handleMessage} from './companion/host.mjs';
+      const read = fs.readFileSync;
+      fs.readFileSync = function (p, ...args) {
+        const data = read(p, ...args);
+        if (p === process.argv[1]) {
+          process.stdout.write('reading');
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,180);
+        }
+        return data;
+      };
+      handleMessage(JSON.parse(process.argv[2]),JSON.parse(process.argv[3]));
+    `;
+    const child = spawn(process.execPath, ['--input-type=module', '-e', script, file,
+      JSON.stringify({ op: 'sync', profile: { ...profile, state: makeSnap(75, now + 1) } }), JSON.stringify(opts)],
+      { cwd: ROOT, windowsHide: true });
+    const { once } = require('node:events');
+    const done = once(child, 'close');
+    await Promise.race([once(child.stdout, 'data'), done.then(() => assert.fail('writer exited before reading'))]);
+    host.handleMessage({ op: 'sync', profile: { ...profile, key: KEY_B } }, opts);
+    assert.equal((await done)[0], 0);
+    const rows = host.handleMessage({ op: 'sync' }, opts).profiles;
+    assert.deepEqual(rows.map(p => p.state.usage.windows[0].remaining), [75, 80]);
+    // A crashed host must not lock both browser profiles out indefinitely.
+    const lock = file + '.lock';
+    fs.writeFileSync(lock, '', { flag: 'wx' });
+    const stale = new Date(Date.now() - 60000);
+    fs.utimesSync(lock, stale, stale);
+    assert.equal(host.handleMessage({ op: 'sync' }, opts).profiles.length, 2);
+    assert.equal(fs.existsSync(lock), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test('companion host sanitizes profiles, syncs personal/work across profiles, evicts expired, and clears', async () => {
   const host = await import(pathToFileURL(path.join(ROOT, 'companion', 'host.mjs')).href);
