@@ -117,6 +117,39 @@ function registerNativeHostRegistry(manifestPath) {
   }
 }
 
+export function resolveWorkTarget({ chromeExe = "", edgeExe = "", workProfile = "", edgeWorkUserData = "" } = {}) {
+  if (edgeExe && edgeWorkUserData && fs.existsSync(edgeWorkUserData)) {
+    return {
+      browser: "edge",
+      exe: edgeExe,
+      userDataDir: edgeWorkUserData,
+      appMode: true,
+      noFirstRun: true,
+      url: "https://chatgpt.com",
+    };
+  }
+  if (chromeExe && workProfile) {
+    return {
+      browser: "chrome",
+      exe: chromeExe,
+      profileDirectory: workProfile,
+      appMode: true,
+      url: "https://chatgpt.com",
+    };
+  }
+  if (chromeExe) {
+    // Fallback: dedicated isolated Chrome work profile directory inside standard Chrome User Data
+    return {
+      browser: "chrome",
+      exe: chromeExe,
+      profileDirectory: "ChatGPT Work",
+      appMode: true,
+      url: "https://chatgpt.com",
+    };
+  }
+  return null;
+}
+
 function main() {
   if (process.platform !== "win32") {
     console.error("setup-bridge.mjs is intended for Windows 10/11.");
@@ -145,16 +178,20 @@ function main() {
     }
   }
 
-  // 3. Detect Chrome profiles, extension IDs, and Personal/Work targets
+  // 3. Detect Chrome/Edge profiles, extension IDs, and Personal/Work targets
   const chromeExe = findChromeExe();
   const edgeExe = findEdgeExe();
+  const edgeWorkUserData = path.join(localAppData, "ChatGPT-Work-Edge", "User Data");
   const { userData, personalProfile, workProfile, allProfiles } = detectChromeProfiles(localAppData);
   const installedByProfile = scanInstalledExtensionIds(userData, allProfiles.length ? allProfiles : ["Default"]);
+  const edgeWorkInstalled = fs.existsSync(edgeWorkUserData)
+    ? (scanInstalledExtensionIds(edgeWorkUserData, ["Default"]).get("Default") || new Set())
+    : new Set();
 
   const toolsId = chromeUnpackedExtensionId(DEFAULT_TOOLS_EXT);
   const yandexId = chromeUnpackedExtensionId(DEFAULT_YANDEX_EXT);
   const repoId = chromeUnpackedExtensionId(EXT_SRC);
-  const allowedIds = new Set([toolsId, yandexId, repoId]);
+  const allowedIds = new Set([toolsId, yandexId, repoId, ...edgeWorkInstalled]);
   for (const ids of installedByProfile.values()) {
     for (const id of ids) allowedIds.add(id);
   }
@@ -162,14 +199,17 @@ function main() {
   // Auto-map distinct extension IDs to personal/work slots so dual profiles need zero manual config
   const extSlotMap = {};
   const personalIds = installedByProfile.get(personalProfile) || new Set();
-  const workIds = workProfile ? (installedByProfile.get(workProfile) || new Set()) : new Set();
+  const workIds = new Set([
+    ...(workProfile ? (installedByProfile.get(workProfile) || new Set()) : []),
+    ...edgeWorkInstalled,
+  ]);
   for (const id of personalIds) {
     if (!workIds.has(id)) extSlotMap[id] = "personal";
   }
   for (const id of workIds) {
     if (!personalIds.has(id)) extSlotMap[id] = "work";
   }
-  // If Default uses Yandex ID and Tools ID isn't in Default, pre-map Tools ID as work (Profile 3 target)
+  // If Default uses Yandex ID and Tools ID isn't in Default, pre-map Tools ID as work (Edge/Profile target)
   if (personalIds.has(yandexId) && !personalIds.has(toolsId) && !extSlotMap[toolsId]) {
     extSlotMap[toolsId] = "work";
   }
@@ -183,33 +223,10 @@ function main() {
       appMode: false,
       url: "https://chatgpt.com",
     };
-    if (workProfile) {
-      targets.work = {
-        browser: "chrome",
-        exe: chromeExe,
-        profileDirectory: workProfile,
-        appMode: true,
-        url: "https://chatgpt.com",
-      };
-    } else if (edgeExe && fs.existsSync(path.join(localAppData, "ChatGPT-Work-Edge", "User Data"))) {
-      targets.work = {
-        browser: "edge",
-        exe: edgeExe,
-        userDataDir: path.join(localAppData, "ChatGPT-Work-Edge", "User Data"),
-        appMode: true,
-        noFirstRun: true,
-        url: "https://chatgpt.com",
-      };
-    } else {
-      // Fallback: dedicated isolated Chrome work profile directory inside standard Chrome User Data
-      targets.work = {
-        browser: "chrome",
-        exe: chromeExe,
-        profileDirectory: "ChatGPT Work",
-        appMode: true,
-        url: "https://chatgpt.com",
-      };
-    }
+  }
+  const workTarget = resolveWorkTarget({ chromeExe, edgeExe, workProfile, edgeWorkUserData });
+  if (workTarget) {
+    targets.work = workTarget;
   }
 
   const bridgeConfigPath = path.join(bridgeDataDir, "bridge-config.json");

@@ -253,7 +253,7 @@ function defaultSpawn(exe, args) {
   if (!fs.existsSync(exe)) {
     return { ok: false, error: "browser executable not found" };
   }
-  const child = spawn(exe, args, { detached: true, stdio: "ignore", windowsHide: true });
+  const child = spawn(exe, args, { detached: true, stdio: "ignore", windowsHide: false });
   child.unref();
   return { ok: true };
 }

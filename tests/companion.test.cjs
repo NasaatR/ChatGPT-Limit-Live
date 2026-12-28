@@ -222,6 +222,34 @@ test('setup-bridge deterministic Chrome unpacked extension ID matches verified W
   );
 });
 
+test('setup-bridge prefers isolated Edge ChatGPT Work app over legacy Chrome work profile when present', async () => {
+  const setup = await import(pathToFileURL(path.join(ROOT, 'companion', 'setup-bridge.mjs')).href);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'll-edge-work-'));
+  try {
+    const edgeTarget = setup.resolveWorkTarget({
+      chromeExe: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+      edgeExe: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+      workProfile: 'Profile 3',
+      edgeWorkUserData: dir,
+    });
+    assert.equal(edgeTarget.browser, 'edge');
+    assert.equal(edgeTarget.userDataDir, dir);
+    assert.equal(edgeTarget.appMode, true);
+    assert.equal(edgeTarget.noFirstRun, true);
+
+    const chromeFallback = setup.resolveWorkTarget({
+      chromeExe: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+      edgeExe: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+      workProfile: 'Profile 3',
+      edgeWorkUserData: path.join(dir, 'missing'),
+    });
+    assert.equal(chromeFallback.browser, 'chrome');
+    assert.equal(chromeFallback.profileDirectory, 'Profile 3');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('background merges peer profile from native bridge and blocks untrusted open-profile calls', async () => {
   const now = Date.now();
   const session = {}, local = {};
